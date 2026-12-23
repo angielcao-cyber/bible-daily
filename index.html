@@ -76,9 +76,42 @@
     .panel { display: none; flex-direction: column; gap: 10px; }
     .panel.active { display: flex; }
     textarea, input { width: 100%; padding: 10px; border-radius: 10px; border: 1px solid #ccc; font-size: 14px; }
-    .item { background: #fffdf9; padding: 12px; border-radius: 12px; border: 1px solid #e5dfd5; }
+    .item { background: #fffdf9; padding: 12px; border-radius: 12px; border: 1px solid #e5dfd5; margin-bottom: 8px; }
     #errBox { display: none; background: #fee2e2; color: #991b1b; padding: 10px; border-radius: 10px; font-size: 12px; white-space: pre-wrap; }
     input[type="file"] { display: none; }
+
+    /* 分享图预览弹窗 */
+    .modal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.72);
+      z-index: 999;
+      padding: 18px;
+      align-items: center;
+      justify-content: center;
+    }
+    .modal.open { display: flex; }
+    .modal-box {
+      width: 100%;
+      max-width: 420px;
+      background: #fffdf9;
+      border-radius: 18px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-height: 92vh;
+    }
+    .modal-box img {
+      width: 100%;
+      border-radius: 14px;
+      object-fit: contain;
+      max-height: 68vh;
+      background: #23201c;
+    }
+    .modal-tip { font-size: 13px; color: #5c544b; text-align: center; }
+    .modal-actions { display: flex; gap: 8px; justify-content: flex-end; }
   </style>
 </head>
 <body>
@@ -112,7 +145,7 @@
         <button onclick="prevVerse()">上一条</button>
         <button onclick="randomVerse()">随机</button>
         <button onclick="nextVerse()">下一条</button>
-        <button class="primary" onclick="saveImage()">保存分享图</button>
+        <button class="primary" onclick="saveImage()">生成分享图</button>
         <label class="btn">上传底图<input type="file" accept="image/*" onchange="uploadBg(event)"></label>
         <div id="bgGrid" class="bg-grid"></div>
       </div>
@@ -128,8 +161,20 @@
       <div class="bar">
         <button onclick="exportJson()">导出 JSON</button>
         <label class="btn">导入 JSON<input type="file" accept=".json,application/json" onchange="importJson(event)"></label>
+        <button onclick="resetDefaults()">恢复内置50条</button>
       </div>
       <div id="listBox"></div>
+    </div>
+  </div>
+
+  <div id="previewModal" class="modal" onclick="closePreview(event)">
+    <div class="modal-box" onclick="event.stopPropagation()">
+      <img id="previewImg" alt="经文分享图" />
+      <div class="modal-tip">手机端请<strong>长按图片</strong>保存到相册；电脑端也可点下载。</div>
+      <div class="modal-actions">
+        <a id="downloadLink" class="btn" download="verse.png">下载 PNG</a>
+        <button class="primary" onclick="closePreview()">关闭</button>
+      </div>
     </div>
   </div>
 
@@ -140,9 +185,9 @@
       box.textContent = "脚本错误：" + msg + " (第 " + line + " 行)";
     };
 
-    var KEY = "bible_verses_v3";
-    var BG_KEY = "bible_bg_v3";
-    var BG_IDX_KEY = "bible_bg_idx_v3";
+    var KEY = "bible_verses_v4";
+    var BG_KEY = "bible_bg_v4";
+    var BG_IDX_KEY = "bible_bg_idx_v4";
 
     var BGS = [
       { name: "松林", c1: "#3b5249", c2: "#a4b494" },
@@ -161,14 +206,70 @@
 
     var DEFAULTS = [
       { ref: "诗篇 23:1", tag: "交托", text: "耶和华是我的牧者，我必不致缺乏。" },
-      { ref: "以赛亚书 41:10", tag: "力量", text: "你不要害怕，因为我与你同在；不要惊惶，因为我是你的神。" },
-      { ref: "腓立比书 4:6", tag: "平安", text: "应当一无挂虑，只要凡事藉着祷告、祈求，带着感谢，将你们所要的告诉神。" }
+      { ref: "诗篇 37:5", tag: "交托", text: "当将你的事交托耶和华，并倚靠他，他就必成全。" },
+      { ref: "诗篇 55:22", tag: "交托", text: "你要把你的重担卸给耶和华，他必抚养你，他永不叫义人动摇。" },
+      { ref: "彼得前书 5:7", tag: "交托", text: "你们要将一切的忧虑卸给神，因为他顾念你们。" },
+      { ref: "箴言 16:3", tag: "交托", text: "你所做的，要交托耶和华，你所谋的，就必成立。" },
+
+      { ref: "腓立比书 4:6-7", tag: "平安", text: "应当一无挂虑，只要凡事藉着祷告、祈求，带着感谢，将你们所要的告诉神。神所赐、出人意外的平安，必在基督耶稣里保守你们的心怀意念。" },
+      { ref: "约翰福音 14:27", tag: "平安", text: "我留下平安给你们；我将我的平安赐给你们。我所赐的，不像世人所赐的。你们心里不要忧愁，也不要胆怯。" },
+      { ref: "马太福音 11:28", tag: "平安", text: "凡劳苦担重担的人可以到我这里来，我就使你们得安息。" },
+      { ref: "诗篇 4:8", tag: "平安", text: "我必安然躺下睡觉，因为独有你耶和华使我安然居住。" },
+      { ref: "以赛亚书 26:3", tag: "平安", text: "坚心倚赖你的，你必保守他十分平安，因为他倚靠你。" },
+
+      { ref: "以赛亚书 41:10", tag: "力量", text: "你不要害怕，因为我与你同在；不要惊惶，因为我是你的神。我必坚固你，我必帮助你。" },
+      { ref: "以赛亚书 40:31", tag: "力量", text: "但那等候耶和华的必从新得力。他们必如鹰展翅上腾；他们奔跑却不困倦，行走却不疲乏。" },
+      { ref: "腓立比书 4:13", tag: "力量", text: "我靠着那加给我力量的，凡事都能做。" },
+      { ref: "约书亚记 1:9", tag: "力量", text: "我岂没有吩咐你吗？你当刚强壮胆！不要惧怕，也不要惊惶，因为你无论往哪里去，耶和华你的神必与你同住。" },
+      { ref: "诗篇 46:1", tag: "力量", text: "神是我们的避难所，是我们的力量，是我们在患难中随时的帮助。" },
+
+      { ref: "箴言 3:5-6", tag: "引导", text: "你要专心仰赖耶和华，不可倚靠自己的聪明，在你一切所行的事上都要认定他，他必指引你的路。" },
+      { ref: "诗篇 119:105", tag: "引导", text: "你的话是我脚前的灯，是我路上的光。" },
+      { ref: "诗篇 32:8", tag: "引导", text: "我要教导你，指示你当行的路；我要定睛劝戒你。" },
+      { ref: "诗篇 16:11", tag: "引导", text: "你必将生命的道路指示我。在你面前有满足的喜乐；在你右手中有永远的福乐。" },
+      { ref: "耶利米书 29:11", tag: "引导", text: "耶和华说：我知道我向你们所怀的意念是赐平安的意念，不是降灾祸的意念，要叫你们末后有指望。" },
+
+      { ref: "罗马书 8:28", tag: "盼望", text: "我们晓得万事都互相效力，叫爱神的人得益处，就是按他旨意被召的人。" },
+      { ref: "罗马书 15:13", tag: "盼望", text: "但愿使人有盼望的神，因信将诸般的喜乐、平安充满你们的心，使你们藉着圣灵的能力大有盼望。" },
+      { ref: "耶利米哀歌 3:22-23", tag: "盼望", text: "我们不致消灭，是出于耶和华诸般的慈爱，是因他的怜悯不致断绝。每早晨这都是新的；你的诚实极其广大。" },
+      { ref: "诗篇 30:5", tag: "盼望", text: "因为，他的怒气不过是转眼之间；他的恩典乃是一生之久。一宿虽然有哭泣，早晨便必欢呼。" },
+      { ref: "希伯来书 13:8", tag: "盼望", text: "耶稣基督昨日、今日、一直到永远，是一样的。" },
+
+      { ref: "帖撒罗尼迦前书 5:16-18", tag: "感恩", text: "要常常喜乐，不住地祷告，凡事谢恩；因为这是神在基督耶稣里向你们所定的旨意。" },
+      { ref: "诗篇 118:24", tag: "感恩", text: "这是耶和华所定的日子，我们在其中要高兴欢喜。" },
+      { ref: "诗篇 103:2", tag: "感恩", text: "我的心哪，你要称颂耶和华！不可忘记他的一切恩惠！" },
+      { ref: "歌罗西书 3:15", tag: "感恩", text: "又要叫基督的平安在你们心里作主；你们也为此蒙召，归为一体；且要存感谢的心。" },
+      { ref: "雅各书 1:17", tag: "感恩", text: "各样美善的恩赐和各样全备的赏赐都是从上头来的，从众光之父那里降下来的。" },
+
+      { ref: "马太福音 7:7", tag: "祷告", text: "你们祈求，就给你们；寻找，就寻见；叩门，就给你们开门。" },
+      { ref: "耶利米书 33:3", tag: "祷告", text: "你求告我，我就应允你，并将你所不知道、又大又难的事指示你。" },
+      { ref: "约翰一书 5:14", tag: "祷告", text: "我们若照他的旨意求什么，他就听我们，这是我们向他所存坦然无惧的心。" },
+      { ref: "马可福音 11:24", tag: "祷告", text: "所以我告诉你们，凡你们祷告祈求的，无论是什么，只要信是得着的，就必得着。" },
+      { ref: "诗篇 145:18", tag: "祷告", text: "凡求告耶和华的，就是诚心求告他的，耶和华便与他们相近。" },
+
+      { ref: "雅各书 1:5", tag: "智慧", text: "你们中间若有缺少智慧的，应当求那厚赐与众人、也不斥责人的神，主就必赐给他。" },
+      { ref: "箴言 9:10", tag: "智慧", text: "敬畏耶和华是智慧的开端；认识至圣者便是聪明。" },
+      { ref: "箴言 4:23", tag: "智慧", text: "你要保守你心，胜过保守一切，因为一生的果效是由心发出。" },
+      { ref: "歌罗西书 3:23", tag: "智慧", text: "无论做什么，都要从心里做，像是给主做的，不是给人做的。" },
+      { ref: "箴言 15:1", tag: "智慧", text: "回答柔和，使怒消退；言语暴戾，触动怒气。" },
+
+      { ref: "哥林多前书 13:4-7", tag: "爱心", text: "爱是恒久忍耐，又有恩慈；爱是不嫉妒；爱是不自夸，不张狂，不做害羞的事，不求自己的益处，不轻易发怒，不计算人的恶，不喜欢不义，只喜欢真理；凡事包容，凡事相信，凡事盼望，凡事忍耐。" },
+      { ref: "约翰一书 4:19", tag: "爱心", text: "我们爱，因为神先爱我们。" },
+      { ref: "约翰福音 13:34", tag: "爱心", text: "我赐给你们一条新命令，乃是叫你们彼此相爱；我怎样爱你们，你们也要怎样相爱。" },
+      { ref: "加拉太书 5:22-23", tag: "爱心", text: "圣灵所结的果子，就是仁爱、喜乐、和平、忍耐、恩慈、良善、信实、温柔、节制。" },
+      { ref: "哥林多前书 16:14", tag: "爱心", text: "凡你们所做的，都要凭爱心而做。" },
+
+      { ref: "希伯来书 11:1", tag: "信心", text: "信就是所望之事的实底，是未见之事的确据。" },
+      { ref: "哥林多后书 5:7", tag: "信心", text: "因我们行事为人是凭着信心，不是凭着眼见。" },
+      { ref: "马太福音 6:33", tag: "信心", text: "你们要先求他的国和他的义，这些东西都要加给你们了。" },
+      { ref: "诗篇 121:1-2", tag: "信心", text: "我要向山举目；我的帮助从何而来？我的帮助从造天地的耶和华而来。" },
+      { ref: "罗马书 8:31", tag: "信心", text: "既是这样，还有什么说的呢？神若帮助我们，谁能敌挡我们呢？" }
     ];
 
     var verses = DEFAULTS.slice();
     try {
       var saved = JSON.parse(localStorage.getItem(KEY) || "null");
-      if (saved && saved.length) verses = saved;
+      if (Array.isArray(saved) && saved.length) verses = saved;
     } catch (e) {}
 
     var idx = 0;
@@ -204,7 +305,7 @@
 
       var card = document.getElementById("card");
       if (customBg) {
-        card.style.backgroundImage = "url(" + customBg + ")";
+        card.style.backgroundImage = 'url("' + customBg + '")';
       } else {
         var b = BGS[bgIdx % BGS.length];
         card.style.backgroundImage = "linear-gradient(155deg, " + b.c1 + ", " + b.c2 + ")";
@@ -233,7 +334,7 @@
       var r = new FileReader();
       r.onload = function () {
         customBg = String(r.result || "");
-        try { localStorage.setItem(BG_KEY, customBg); } catch (err) {}
+        try { localStorage.setItem(BG_KEY, customBg); } catch (err) { alert("图片太大，未能长期保存，但本次可用"); }
         render();
       };
       r.readAsDataURL(f);
@@ -272,6 +373,15 @@
       render();
     }
 
+    function resetDefaults() {
+      if (!confirm("恢复为内置的 50 条经文？当前自定义修改会被覆盖。")) return;
+      verses = DEFAULTS.slice();
+      localStorage.setItem(KEY, JSON.stringify(verses));
+      idx = 0;
+      render();
+      renderList();
+    }
+
     function exportJson() {
       var blob = new Blob([JSON.stringify(verses, null, 2)], { type: "application/json" });
       var a = document.createElement("a");
@@ -300,6 +410,16 @@
       r.readAsText(f);
     }
 
+    function openPreview(dataUrl) {
+      document.getElementById("previewImg").src = dataUrl;
+      document.getElementById("downloadLink").href = dataUrl;
+      document.getElementById("previewModal").classList.add("open");
+    }
+
+    function closePreview() {
+      document.getElementById("previewModal").classList.remove("open");
+    }
+
     function saveImage() {
       var v = verses[idx % verses.length];
       var b = BGS[bgIdx % BGS.length];
@@ -308,32 +428,56 @@
       c.height = 1440;
       var ctx = c.getContext("2d");
 
-      function drawTextAndDownload() {
+      function drawGradientBg() {
+        var g = ctx.createLinearGradient(0, 0, 1080, 1440);
+        g.addColorStop(0, b.c1);
+        g.addColorStop(1, b.c2);
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, 1080, 1440);
+      }
+
+      function drawTextAndShow() {
         ctx.fillStyle = "rgba(0,0,0,0.34)";
         ctx.fillRect(0, 0, 1080, 1440);
+
+        ctx.fillStyle = "rgba(251,247,240,0.9)";
+        ctx.font = "32px sans-serif";
+        ctx.textAlign = "left";
+        ctx.fillText("#" + (v.tag || "默想"), 72, 100);
+
         ctx.fillStyle = "#fbf7f0";
         ctx.font = "bold 52px serif";
         ctx.textAlign = "center";
-        var chars = v.text.split("");
+        var chars = (v.text || "").split("");
         var line = "";
-        var y = 620;
+        var lines = [];
         for (var i = 0; i < chars.length; i++) {
           var test = line + chars[i];
-          if (ctx.measureText(test).width > 860) {
-            ctx.fillText(line, 540, y);
+          if (ctx.measureText(test).width > 860 && line) {
+            lines.push(line);
             line = chars[i];
-            y += 88;
           } else {
             line = test;
           }
         }
-        if (line) ctx.fillText(line, 540, y);
+        if (line) lines.push(line);
+
+        var lineHeight = 88;
+        var totalHeight = lines.length * lineHeight;
+        var y = (1440 - totalHeight) / 2 + 24;
+        for (var j = 0; j < lines.length; j++) {
+          ctx.fillText(lines[j], 540, y + j * lineHeight);
+        }
+
         ctx.font = "36px serif";
-        ctx.fillText(v.ref || "", 540, 1260);
-        var a = document.createElement("a");
-        a.download = "verse.png";
-        a.href = c.toDataURL("image/png");
-        a.click();
+        ctx.fillText(v.ref || "", 540, 1320);
+
+        try {
+          openPreview(c.toDataURL("image/png"));
+        } catch (err) {
+          drawGradientBg();
+          drawTextAndShow();
+        }
       }
 
       if (customBg) {
@@ -343,24 +487,16 @@
           var dw = img.width * scale;
           var dh = img.height * scale;
           ctx.drawImage(img, (1080 - dw) / 2, (1440 - dh) / 2, dw, dh);
-          drawTextAndDownload();
+          drawTextAndShow();
         };
         img.onerror = function () {
-          var g = ctx.createLinearGradient(0, 0, 1080, 1440);
-          g.addColorStop(0, b.c1);
-          g.addColorStop(1, b.c2);
-          ctx.fillStyle = g;
-          ctx.fillRect(0, 0, 1080, 1440);
-          drawTextAndDownload();
+          drawGradientBg();
+          drawTextAndShow();
         };
         img.src = customBg;
       } else {
-        var g = ctx.createLinearGradient(0, 0, 1080, 1440);
-        g.addColorStop(0, b.c1);
-        g.addColorStop(1, b.c2);
-        ctx.fillStyle = g;
-        ctx.fillRect(0, 0, 1080, 1440);
-        drawTextAndDownload();
+        drawGradientBg();
+        drawTextAndShow();
       }
     }
 
