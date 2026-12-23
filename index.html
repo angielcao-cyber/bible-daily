@@ -78,18 +78,22 @@
       padding: 0;
       width: 28px;
       height: 28px;
-      border-radius: 50%;
-      border: 1px solid rgba(255, 255, 255, 0.45);
-      background: rgba(0, 0, 0, 0.18);
-      color: #fbf7f0;
-      font-size: 17px;
+      border: none;
+      background: transparent;
+      color: rgba(251, 247, 240, 0.65);
+      font-size: 20px;
       line-height: 1;
       display: inline-flex;
       align-items: center;
       justify-content: center;
     }
-    .fav-btn.on { color: #f5c96b; border-color: rgba(245, 201, 107, 0.7); }
-    .mark-btn.on { color: #cfe8b4; border-color: rgba(207, 232, 180, 0.75); }
+    .fav-btn.on { color: #f5c96b; }
+    .mark-btn { transition: background 0.2s ease, color 0.2s ease; }
+    .mark-btn.on {
+      background: #6d8c5e;
+      color: #fff;
+      border-radius: 8px;
+    }
     .bar { display: flex; flex-wrap: wrap; gap: 8px; background: #fffdf9; padding: 12px; border-radius: 16px; border: 1px solid #e5dfd5; }
     .bg-grid {
       display: grid;
@@ -257,8 +261,7 @@
       <div id="card" class="card">
         <div class="meta" style="justify-content:flex-end;">
           <span class="meta-right">
-            <span id="countText"></span>
-            <button id="markBtn" class="mark-btn" onclick="toggleMastered()" aria-label="标记已掌握" title="已背诵/掌握">○</button>
+            <button id="markBtn" class="mark-btn" onclick="toggleMastered()" aria-label="标记已掌握" title="已背诵/掌握">✓</button>
             <button id="favBtn" class="fav-btn" onclick="toggleFav()" aria-label="收藏当前经文" title="收藏/取消收藏">☆</button>
           </span>
         </div>
@@ -493,7 +496,12 @@
       if (Array.isArray(saved) && saved.length) verses = saved;
     } catch (e) {}
 
-    var idx = 0;
+    // 按本地日期定位「每日一经」：同一天固定、跨天自动轮换
+    function dayIndex() {
+      var d = new Date();
+      return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000);
+    }
+    var idx = dayIndex();
     var hidden = false;
     var activeTag = "";   // "" 表示全部主题
     var mode = "normal";  // normal | initial | blank
@@ -613,7 +621,6 @@
       if (!list.length) { activeTag = ""; list = verses; }
       var pos = idx % list.length;
       var v = list[pos];
-      document.getElementById("countText").textContent = (pos + 1) + " / " + list.length;
       document.getElementById("refText").textContent = v.ref || "";
       document.getElementById("verseText").textContent = verseDisplay(v.text);
       document.getElementById("verseText").style.cursor = mode === "normal" ? "default" : "pointer";
@@ -641,7 +648,7 @@
 
       var m = isMastered(currentVerse());
       var mBtn = document.getElementById("markBtn");
-      mBtn.textContent = m ? "✓" : "○";
+      mBtn.textContent = "✓";
       mBtn.classList.toggle("on", m);
       mBtn.setAttribute("aria-pressed", m ? "true" : "false");
     }
@@ -776,7 +783,7 @@
     }
     function setTag(i) {
       activeTag = i < 0 ? "" : (getTags()[i] || "");
-      idx = 0;
+      idx = dayIndex();
       hidden = mode !== "normal";
       render();
     }
