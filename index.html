@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>每日背经卡片</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px;
+      background: #f5f1ea;
+      color: #23201c;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      display: flex;
+      justify-content: center;
+    }
+    .app { width: 100%; max-width: 480px; display: flex; flex-direction: column; gap: 12px; }
+    .top { display: flex; justify-content: space-between; align-items: center; }
+    .tabs button { padding: 6px 14px; border-radius: 999px; border: 1px solid #d5cec2; background: #fff; cursor: pointer; }
+    .tabs button.active { background: #7a5c3e; color: #fff; border-color: #7a5c3e; }
+    .card {
+      position: relative;
+      aspect-ratio: 3 / 4;
+      border-radius: 20px;
+      padding: 24px;
+      color: #fbf7f0;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      background: linear-gradient(155deg, #3b5249, #a4b494);
+      background-size: cover;
+      background-position: center;
+      overflow: hidden;
+      box-shadow: 0 14px 32px rgba(35, 32, 28, 0.14);
+      transition: background 0.25s ease;
+    }
+    .card::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.34);
+    }
+    .card > * { position: relative; z-index: 1; }
+    .verse {
+      font-family: "Songti SC", "Noto Serif SC", Georgia, serif;
+      font-size: 22px;
+      line-height: 1.85;
+      text-align: center;
+      cursor: pointer;
+    }
+    .meta { display: flex; justify-content: space-between; font-size: 13px; opacity: 0.92; }
+    .bar { display: flex; flex-wrap: wrap; gap: 8px; background: #fffdf9; padding: 12px; border-radius: 16px; border: 1px solid #e5dfd5; }
+    .bg-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      width: 100%;
+    }
+    .bg-btn {
+      padding: 8px 4px;
+      border-radius: 10px;
+      border: 2px solid transparent;
+      color: #fff;
+      font-size: 12px;
+      font-weight: 600;
+      text-shadow: 0 1px 4px rgba(0,0,0,0.45);
+      cursor: pointer;
+    }
+    .bg-btn.active {
+      border-color: #23201c;
+      box-shadow: 0 0 0 2px #fffdf9;
+    }
+    button, label.btn { padding: 8px 12px; border-radius: 10px; border: 1px solid #d5cec2; background: #fff; color: #23201c; cursor: pointer; font-size: 13px; }
+    button.primary { background: #7a5c3e; color: #fff; border-color: #7a5c3e; }
+    .panel { display: none; flex-direction: column; gap: 10px; }
+    .panel.active { display: flex; }
+    textarea, input { width: 100%; padding: 10px; border-radius: 10px; border: 1px solid #ccc; font-size: 14px; }
+    .item { background: #fffdf9; padding: 12px; border-radius: 12px; border: 1px solid #e5dfd5; }
+    #errBox { display: none; background: #fee2e2; color: #991b1b; padding: 10px; border-radius: 10px; font-size: 12px; white-space: pre-wrap; }
+    input[type="file"] { display: none; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div id="errBox"></div>
+    <div class="top">
+      <div>
+        <strong style="font-size:18px;">每日背经</strong>
+        <div id="dateText" style="font-size:12px;color:#6c645b;"></div>
+      </div>
+      <div class="tabs">
+        <button id="tabCard" class="active" onclick="showTab('card')">卡片</button>
+        <button id="tabMgr" onclick="showTab('mgr')">经文库</button>
+      </div>
+    </div>
+
+    <div id="panelCard" class="panel active">
+      <div id="card" class="card">
+        <div class="meta">
+          <span id="tagText"></span>
+          <span id="countText"></span>
+        </div>
+        <div id="verseText" class="verse" onclick="toggleHide()"></div>
+        <div class="meta">
+          <span id="refText"></span>
+          <span>点经文可隐藏/显示</span>
+        </div>
+      </div>
+
+      <div class="bar">
+        <button onclick="prevVerse()">上一条</button>
+        <button onclick="randomVerse()">随机</button>
+        <button onclick="nextVerse()">下一条</button>
+        <button class="primary" onclick="saveImage()">保存分享图</button>
+        <label class="btn">上传底图<input type="file" accept="image/*" onchange="uploadBg(event)"></label>
+        <div id="bgGrid" class="bg-grid"></div>
+      </div>
+    </div>
+
+    <div id="panelMgr" class="panel">
+      <div class="bar" style="flex-direction:column;">
+        <input id="inRef" placeholder="出处，如：诗篇 23:1">
+        <input id="inTag" placeholder="标签，如：交托">
+        <textarea id="inText" rows="3" placeholder="输入经文内容"></textarea>
+        <button class="primary" onclick="addVerse()">添加经文</button>
+      </div>
+      <div class="bar">
+        <button onclick="exportJson()">导出 JSON</button>
+        <label class="btn">导入 JSON<input type="file" accept=".json,application/json" onchange="importJson(event)"></label>
+      </div>
+      <div id="listBox"></div>
+    </div>
+  </div>
+
+  <script>
+    window.onerror = function (msg, url, line) {
+      var box = document.getElementById("errBox");
+      box.style.display = "block";
+      box.textContent = "脚本错误：" + msg + " (第 " + line + " 行)";
+    };
+
+    var KEY = "bible_verses_v3";
+    var BG_KEY = "bible_bg_v3";
+    var BG_IDX_KEY = "bible_bg_idx_v3";
+
+    var BGS = [
+      { name: "松林", c1: "#3b5249", c2: "#a4b494" },
+      { name: "琥珀", c1: "#4b3428", c2: "#d6a473" },
+      { name: "静蓝", c1: "#243b4a", c2: "#8fb3c2" },
+      { name: "橄榄", c1: "#3c422c", c2: "#b5b88c" },
+      { name: "晚霞", c1: "#4a2c38", c2: "#c98b7e" },
+      { name: "紫雾", c1: "#3d3447", c2: "#a58fa3" },
+      { name: "深海", c1: "#182c3a", c2: "#4d7c8a" },
+      { name: "墨砚", c1: "#262626", c2: "#6b6862" },
+      { name: "晨光", c1: "#5e4b3c", c2: "#dfc3a0" },
+      { name: "苔藓", c1: "#2d4033", c2: "#7d9b76" },
+      { name: "旷野", c1: "#5c4033", c2: "#c29b76" },
+      { name: "星夜", c1: "#1b263b", c2: "#526982" }
+    ];
+
+    var DEFAULTS = [
+      { ref: "诗篇 23:1", tag: "交托", text: "耶和华是我的牧者，我必不致缺乏。" },
+      { ref: "以赛亚书 41:10", tag: "力量", text: "你不要害怕，因为我与你同在；不要惊惶，因为我是你的神。" },
+      { ref: "腓立比书 4:6", tag: "平安", text: "应当一无挂虑，只要凡事藉着祷告、祈求，带着感谢，将你们所要的告诉神。" }
+    ];
+
+    var verses = DEFAULTS.slice();
+    try {
+      var saved = JSON.parse(localStorage.getItem(KEY) || "null");
+      if (saved && saved.length) verses = saved;
+    } catch (e) {}
+
+    var idx = 0;
+    var hidden = false;
+    var bgIdx = Number(localStorage.getItem(BG_IDX_KEY) || 0) % BGS.length;
+    var customBg = "";
+    try { customBg = localStorage.getItem(BG_KEY) || ""; } catch (e) {}
+
+    function showTab(name) {
+      document.getElementById("panelCard").classList.toggle("active", name === "card");
+      document.getElementById("panelMgr").classList.toggle("active", name === "mgr");
+      document.getElementById("tabCard").classList.toggle("active", name === "card");
+      document.getElementById("tabMgr").classList.toggle("active", name === "mgr");
+      if (name === "mgr") renderList();
+    }
+
+    function renderBgButtons() {
+      var grid = document.getElementById("bgGrid");
+      grid.innerHTML = BGS.map(function (b, i) {
+        var active = !customBg && i === bgIdx ? " active" : "";
+        return '<button class="bg-btn' + active + '" style="background:linear-gradient(155deg,' + b.c1 + ',' + b.c2 + ');" onclick="setBg(' + i + ')">' + b.name + '</button>';
+      }).join("");
+    }
+
+    function render() {
+      var d = new Date();
+      document.getElementById("dateText").textContent = d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
+      var v = verses[idx % verses.length];
+      document.getElementById("tagText").textContent = "#" + (v.tag || "默想");
+      document.getElementById("countText").textContent = ((idx % verses.length) + 1) + " / " + verses.length;
+      document.getElementById("refText").textContent = v.ref || "";
+      document.getElementById("verseText").textContent = hidden ? "（已隐藏，点击显示原文）" : v.text;
+
+      var card = document.getElementById("card");
+      if (customBg) {
+        card.style.backgroundImage = "url(" + customBg + ")";
+      } else {
+        var b = BGS[bgIdx % BGS.length];
+        card.style.backgroundImage = "linear-gradient(155deg, " + b.c1 + ", " + b.c2 + ")";
+      }
+      renderBgButtons();
+    }
+
+    function toggleHide() { hidden = !hidden; render(); }
+    function prevVerse() { idx = (idx - 1 + verses.length) % verses.length; hidden = false; render(); }
+    function nextVerse() { idx = (idx + 1) % verses.length; hidden = false; render(); }
+    function randomVerse() { idx = Math.floor(Math.random() * verses.length); hidden = false; render(); }
+
+    function setBg(i) {
+      customBg = "";
+      bgIdx = i % BGS.length;
+      try {
+        localStorage.removeItem(BG_KEY);
+        localStorage.setItem(BG_IDX_KEY, String(bgIdx));
+      } catch (e) {}
+      render();
+    }
+
+    function uploadBg(e) {
+      var f = e.target.files && e.target.files[0];
+      if (!f) return;
+      var r = new FileReader();
+      r.onload = function () {
+        customBg = String(r.result || "");
+        try { localStorage.setItem(BG_KEY, customBg); } catch (err) {}
+        render();
+      };
+      r.readAsDataURL(f);
+    }
+
+    function addVerse() {
+      var ref = document.getElementById("inRef").value.trim();
+      var tag = document.getElementById("inTag").value.trim() || "默想";
+      var text = document.getElementById("inText").value.trim();
+      if (!text) return alert("请先填写经文内容");
+      verses.unshift({ ref: ref, tag: tag, text: text });
+      localStorage.setItem(KEY, JSON.stringify(verses));
+      document.getElementById("inRef").value = "";
+      document.getElementById("inTag").value = "";
+      document.getElementById("inText").value = "";
+      idx = 0;
+      render();
+      renderList();
+      alert("已保存");
+    }
+
+    function renderList() {
+      var box = document.getElementById("listBox");
+      box.innerHTML = verses.map(function (v, i) {
+        return '<div class="item"><strong>' + (v.ref || "无出处") + '</strong> · ' + (v.tag || "") +
+          '<div style="margin:6px 0;">' + v.text + '</div>' +
+          '<button onclick="delVerse(' + i + ')">删除</button></div>';
+      }).join("");
+    }
+
+    function delVerse(i) {
+      if (verses.length <= 1) return alert("至少保留一条经文");
+      verses.splice(i, 1);
+      localStorage.setItem(KEY, JSON.stringify(verses));
+      renderList();
+      render();
+    }
+
+    function exportJson() {
+      var blob = new Blob([JSON.stringify(verses, null, 2)], { type: "application/json" });
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "verses.json";
+      a.click();
+    }
+
+    function importJson(e) {
+      var f = e.target.files && e.target.files[0];
+      if (!f) return;
+      var r = new FileReader();
+      r.onload = function () {
+        try {
+          var arr = JSON.parse(String(r.result || "[]"));
+          if (Array.isArray(arr) && arr.length) {
+            verses = arr;
+            localStorage.setItem(KEY, JSON.stringify(verses));
+            idx = 0;
+            render();
+            renderList();
+            alert("导入成功");
+          }
+        } catch (err) { alert("JSON 格式不对"); }
+      };
+      r.readAsText(f);
+    }
+
+    function saveImage() {
+      var v = verses[idx % verses.length];
+      var b = BGS[bgIdx % BGS.length];
+      var c = document.createElement("canvas");
+      c.width = 1080;
+      c.height = 1440;
+      var ctx = c.getContext("2d");
+
+      function drawTextAndDownload() {
+        ctx.fillStyle = "rgba(0,0,0,0.34)";
+        ctx.fillRect(0, 0, 1080, 1440);
+        ctx.fillStyle = "#fbf7f0";
+        ctx.font = "bold 52px serif";
+        ctx.textAlign = "center";
+        var chars = v.text.split("");
+        var line = "";
+        var y = 620;
+        for (var i = 0; i < chars.length; i++) {
+          var test = line + chars[i];
+          if (ctx.measureText(test).width > 860) {
+            ctx.fillText(line, 540, y);
+            line = chars[i];
+            y += 88;
+          } else {
+            line = test;
+          }
+        }
+        if (line) ctx.fillText(line, 540, y);
+        ctx.font = "36px serif";
+        ctx.fillText(v.ref || "", 540, 1260);
+        var a = document.createElement("a");
+        a.download = "verse.png";
+        a.href = c.toDataURL("image/png");
+        a.click();
+      }
+
+      if (customBg) {
+        var img = new Image();
+        img.onload = function () {
+          var scale = Math.max(1080 / img.width, 1440 / img.height);
+          var dw = img.width * scale;
+          var dh = img.height * scale;
+          ctx.drawImage(img, (1080 - dw) / 2, (1440 - dh) / 2, dw, dh);
+          drawTextAndDownload();
+        };
+        img.onerror = function () {
+          var g = ctx.createLinearGradient(0, 0, 1080, 1440);
+          g.addColorStop(0, b.c1);
+          g.addColorStop(1, b.c2);
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, 1080, 1440);
+          drawTextAndDownload();
+        };
+        img.src = customBg;
+      } else {
+        var g = ctx.createLinearGradient(0, 0, 1080, 1440);
+        g.addColorStop(0, b.c1);
+        g.addColorStop(1, b.c2);
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, 1080, 1440);
+        drawTextAndDownload();
+      }
+    }
+
+    render();
+  </script>
+</body>
+</html>
