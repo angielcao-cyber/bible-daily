@@ -34,7 +34,10 @@
       overflow: hidden;
       box-shadow: 0 14px 32px rgba(35, 32, 28, 0.14);
       transition: background 0.25s ease;
+      touch-action: pan-y;
     }
+    .card.swap { animation: cardFade 0.18s ease; }
+    @keyframes cardFade { from { opacity: 0.72; } to { opacity: 1; } }
     .card::before {
       content: "";
       position: absolute;
@@ -44,12 +47,30 @@
     .card > * { position: relative; z-index: 1; }
     .verse {
       font-family: "Songti SC", "Noto Serif SC", Georgia, serif;
-      font-size: 22px;
-      line-height: 1.85;
+      font-size: 25px;
+      line-height: 1.8;
       text-align: center;
       cursor: pointer;
     }
-    .meta { display: flex; justify-content: space-between; font-size: 13px; opacity: 0.92; }
+    .meta { display: flex; justify-content: space-between; align-items: baseline; font-size: 14px; opacity: 0.92; }
+    #refText { font-size: 16px; }
+    .meta-right { display: inline-flex; align-items: center; gap: 8px; }
+    .fav-btn, .mark-btn {
+      padding: 0;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.45);
+      background: rgba(0, 0, 0, 0.18);
+      color: #fbf7f0;
+      font-size: 17px;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .fav-btn.on { color: #f5c96b; border-color: rgba(245, 201, 107, 0.7); }
+    .mark-btn.on { color: #cfe8b4; border-color: rgba(207, 232, 180, 0.75); }
     .bar { display: flex; flex-wrap: wrap; gap: 8px; background: #fffdf9; padding: 12px; border-radius: 16px; border: 1px solid #e5dfd5; }
     .bg-grid {
       display: grid;
@@ -72,7 +93,32 @@
       box-shadow: 0 0 0 2px #fffdf9;
     }
     button, label.btn { padding: 8px 12px; border-radius: 10px; border: 1px solid #d5cec2; background: #fff; color: #23201c; cursor: pointer; font-size: 13px; }
-    button.primary { background: #7a5c3e; color: #fff; border-color: #7a5c3e; }
+    button.primary, .tag-chip.active, .mode-switch button.active { background: #7a5c3e; color: #fff; border-color: #7a5c3e; }
+    /* 主题标签筛选 */
+    .tag-filter {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding: 2px 0;
+      scrollbar-width: none;
+      -webkit-overflow-scrolling: touch;
+    }
+    .tag-filter::-webkit-scrollbar { display: none; }
+    .tag-chip {
+      flex: 0 0 auto;
+      padding: 5px 12px;
+      border-radius: 999px;
+      border: 1px solid #d5cec2;
+      background: #fffdf9;
+      color: #6c645b;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    /* 背诵模式开关 */
+    .mode-row { display: flex; align-items: center; gap: 8px; }
+    .mode-label { font-size: 12px; color: #6c645b; flex: 0 0 auto; }
+    .mode-switch { display: flex; gap: 6px; flex: 1; }
+    .mode-switch button { flex: 1; padding: 6px 8px; font-size: 12px; }
     .panel { display: none; flex-direction: column; gap: 10px; }
     .panel.active { display: flex; }
     textarea, input { width: 100%; padding: 10px; border-radius: 10px; border: 1px solid #ccc; font-size: 14px; }
@@ -102,16 +148,53 @@
       flex-direction: column;
       gap: 10px;
       max-height: 92vh;
+      overflow-y: auto;
     }
     .modal-box img {
+      display: block;
       width: 100%;
+      margin: 0 auto;
       border-radius: 14px;
       object-fit: contain;
-      max-height: 68vh;
+      max-height: 66vh;
       background: #23201c;
+      -webkit-touch-callout: default;
+    }
+    .modal-close {
+      position: absolute;
+      top: 14px;
+      right: 14px;
+      width: 34px;
+      height: 34px;
+      padding: 0;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      background: rgba(35, 32, 28, 0.55);
+      color: #fff;
+      font-size: 20px;
+      line-height: 1;
     }
     .modal-tip { font-size: 13px; color: #5c544b; text-align: center; }
     .modal-actions { display: flex; gap: 8px; justify-content: flex-end; }
+    /* 收藏列表弹窗 */
+    .fav-head { display: flex; justify-content: space-between; align-items: center; font-size: 16px; }
+    .fav-list { overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+    .fav-list .item { margin-bottom: 0; cursor: pointer; }
+    .fav-list .item:hover { border-color: #c9bda9; }
+    .fav-empty { font-size: 13px; color: #6c645b; text-align: center; padding: 20px 8px; }
+    .fav-item-ref { font-size: 14px; }
+    .fav-item-text { font-size: 14px; line-height: 1.7; margin-top: 4px; }
+    /* 背诵统计弹窗 */
+    .stat-head { display: flex; justify-content: space-between; align-items: center; font-size: 16px; }
+    .stat-summary { font-size: 14px; color: #5c544b; text-align: center; }
+    .stat-summary strong { font-size: 22px; color: #7a5c3e; }
+    .stat-bar { height: 10px; border-radius: 999px; background: #eae2d6; overflow: hidden; }
+    .stat-bar > i { display: block; height: 100%; background: #7a5c3e; border-radius: 999px; transition: width 0.25s ease; }
+    .stat-tags { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #5c544b; }
+    .stat-tag-row { display: flex; align-items: center; gap: 8px; }
+    .stat-tag-row span:first-child { width: 44px; flex: 0 0 auto; }
+    .stat-tag-row .stat-bar { flex: 1; height: 7px; }
+    .stat-tag-row span:last-child { width: 40px; text-align: right; flex: 0 0 auto; }
   </style>
 </head>
 <body>
@@ -132,12 +215,26 @@
       <div id="card" class="card">
         <div class="meta">
           <span id="tagText"></span>
-          <span id="countText"></span>
+          <span class="meta-right">
+            <span id="countText"></span>
+            <button id="markBtn" class="mark-btn" onclick="toggleMastered()" aria-label="标记已掌握" title="已背诵/掌握">○</button>
+            <button id="favBtn" class="fav-btn" onclick="toggleFav()" aria-label="收藏当前经文" title="收藏/取消收藏">☆</button>
+          </span>
         </div>
         <div id="verseText" class="verse" onclick="toggleHide()"></div>
         <div class="meta">
           <span id="refText"></span>
-          <span>点经文可隐藏/显示</span>
+          <span id="hintText">点经文可隐藏/显示</span>
+        </div>
+      </div>
+
+      <div id="tagFilter" class="tag-filter" aria-label="按主题筛选"></div>
+      <div class="mode-row">
+        <span class="mode-label">背诵模式</span>
+        <div class="mode-switch">
+          <button id="modeNormal" class="active" onclick="setMode('normal')">原文</button>
+          <button id="modeInitial" onclick="setMode('initial')">首字提示</button>
+          <button id="modeBlank" onclick="setMode('blank')">挖空背诵</button>
         </div>
       </div>
 
@@ -145,6 +242,8 @@
         <button onclick="prevVerse()">上一条</button>
         <button onclick="randomVerse()">随机</button>
         <button onclick="nextVerse()">下一条</button>
+        <button id="favListBtn" onclick="openFavList()">收藏 (0)</button>
+        <button id="statBtn" onclick="openStat()">背诵统计</button>
         <button class="primary" onclick="saveImage()">生成分享图</button>
         <label class="btn">上传底图<input type="file" accept="image/*" onchange="uploadBg(event)"></label>
         <div id="bgGrid" class="bg-grid"></div>
@@ -168,13 +267,34 @@
   </div>
 
   <div id="previewModal" class="modal" onclick="closePreview(event)">
+    <button class="modal-close" onclick="closePreview()" aria-label="关闭预览">×</button>
     <div class="modal-box" onclick="event.stopPropagation()">
       <img id="previewImg" alt="经文分享图" />
-      <div class="modal-tip">手机端请<strong>长按图片</strong>保存到相册；电脑端也可点下载。</div>
+      <div class="modal-tip">手机端<strong>长按图片</strong>保存到相册；电脑端可点下载。</div>
       <div class="modal-actions">
         <a id="downloadLink" class="btn" download="verse.png">下载 PNG</a>
         <button class="primary" onclick="closePreview()">关闭</button>
       </div>
+    </div>
+  </div>
+
+  <div id="favModal" class="modal" onclick="closeFavList(event)">
+    <div class="modal-box" onclick="event.stopPropagation()">
+      <div class="fav-head">
+        <strong>我的收藏</strong>
+        <button onclick="closeFavList()">关闭</button>
+      </div>
+      <div id="favList" class="fav-list"></div>
+    </div>
+  </div>
+
+  <div id="statModal" class="modal" onclick="closeStat(event)">
+    <div class="modal-box" onclick="event.stopPropagation()">
+      <div class="stat-head">
+        <strong>背诵统计</strong>
+        <button onclick="closeStat()">关闭</button>
+      </div>
+      <div id="statBody" class="fav-list"></div>
     </div>
   </div>
 
@@ -188,6 +308,8 @@
     var KEY = "bible_verses_v4";
     var BG_KEY = "bible_bg_v4";
     var BG_IDX_KEY = "bible_bg_idx_v4";
+    var FAV_KEY = "bible_favs_v4";
+    var MASTER_KEY = "bible_mastered_v4";
 
     var BGS = [
       { name: "松林", c1: "#3b5249", c2: "#a4b494" },
@@ -274,9 +396,33 @@
 
     var idx = 0;
     var hidden = false;
+    var activeTag = "";   // "" 表示全部主题
+    var mode = "normal";  // normal | initial | blank
     var bgIdx = Number(localStorage.getItem(BG_IDX_KEY) || 0) % BGS.length;
     var customBg = "";
     try { customBg = localStorage.getItem(BG_KEY) || ""; } catch (e) {}
+
+    var favs = [];
+    try {
+      var savedFavs = JSON.parse(localStorage.getItem(FAV_KEY) || "[]");
+      if (Array.isArray(savedFavs)) favs = savedFavs;
+    } catch (e) {}
+
+    var mastered = [];
+    try {
+      var savedMastered = JSON.parse(localStorage.getItem(MASTER_KEY) || "[]");
+      if (Array.isArray(savedMastered)) mastered = savedMastered;
+    } catch (e) {}
+
+    function verseKey(v) { return (v.ref || "") + "\u0001" + (v.text || ""); }
+    function isFav(v) { return favs.indexOf(verseKey(v)) >= 0; }
+    function isMastered(v) { return mastered.indexOf(verseKey(v)) >= 0; }
+    function saveFavs() {
+      try { localStorage.setItem(FAV_KEY, JSON.stringify(favs)); } catch (e) {}
+    }
+    function saveMastered() {
+      try { localStorage.setItem(MASTER_KEY, JSON.stringify(mastered)); } catch (e) {}
+    }
 
     function showTab(name) {
       document.getElementById("panelCard").classList.toggle("active", name === "card");
@@ -294,14 +440,81 @@
       }).join("");
     }
 
+    function getTags() {
+      var tags = [];
+      verses.forEach(function (v) {
+        var t = v.tag || "默想";
+        if (tags.indexOf(t) < 0) tags.push(t);
+      });
+      return tags;
+    }
+
+    function getVisible() {
+      return activeTag ? verses.filter(function (v) { return (v.tag || "默想") === activeTag; }) : verses;
+    }
+
+    function currentVerse() {
+      var list = getVisible();
+      if (!list.length) { activeTag = ""; list = verses; }
+      return list[idx % list.length];
+    }
+
+    function maskText(text, keepFirst) {
+      var out = "";
+      var buf = "";
+      var delim = /[，。；：！？、,.!?;:\s]/;
+      function flush() {
+        if (!buf) return;
+        out += keepFirst ? buf.charAt(0) : "＿";
+        for (var k = 1; k < buf.length; k++) out += "＿";
+        buf = "";
+      }
+      for (var i = 0; i < (text || "").length; i++) {
+        var ch = text.charAt(i);
+        if (delim.test(ch)) { flush(); out += ch; }
+        else buf += ch;
+      }
+      flush();
+      return out;
+    }
+
+    function verseDisplay(text) {
+      if (!hidden) return text || "";
+      if (mode === "initial") return maskText(text, true);
+      if (mode === "blank") return maskText(text, false);
+      return "（已隐藏，点击显示原文）";
+    }
+
+    function renderTagFilter() {
+      var tags = getTags();
+      if (activeTag && tags.indexOf(activeTag) < 0) activeTag = "";
+      var items = ["全部"].concat(tags);
+      document.getElementById("tagFilter").innerHTML = items.map(function (t, i) {
+        var active = (i === 0 ? "" : t) === activeTag ? " active" : "";
+        return '<button class="tag-chip' + active + '" onclick="setTag(' + (i - 1) + ')">' + t + '</button>';
+      }).join("");
+    }
+
+    function renderModeButtons() {
+      var ids = { normal: "modeNormal", initial: "modeInitial", blank: "modeBlank" };
+      for (var m in ids) {
+        document.getElementById(ids[m]).classList.toggle("active", mode === m);
+      }
+    }
+
     function render() {
       var d = new Date();
       document.getElementById("dateText").textContent = d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
-      var v = verses[idx % verses.length];
+      var list = getVisible();
+      if (!list.length) { activeTag = ""; list = verses; }
+      var pos = idx % list.length;
+      var v = list[pos];
       document.getElementById("tagText").textContent = "#" + (v.tag || "默想");
-      document.getElementById("countText").textContent = ((idx % verses.length) + 1) + " / " + verses.length;
+      document.getElementById("countText").textContent = (pos + 1) + " / " + list.length;
       document.getElementById("refText").textContent = v.ref || "";
-      document.getElementById("verseText").textContent = hidden ? "（已隐藏，点击显示原文）" : v.text;
+      document.getElementById("verseText").textContent = verseDisplay(v.text);
+      document.getElementById("hintText").textContent = mode === "normal"
+        ? "点经文可隐藏/显示" : "点经文显示/隐藏原文";
 
       var card = document.getElementById("card");
       if (customBg) {
@@ -311,12 +524,184 @@
         card.style.backgroundImage = "linear-gradient(155deg, " + b.c1 + ", " + b.c2 + ")";
       }
       renderBgButtons();
+      renderTagFilter();
+      renderModeButtons();
+      updateFavButton();
     }
 
-    function toggleHide() { hidden = !hidden; render(); }
-    function prevVerse() { idx = (idx - 1 + verses.length) % verses.length; hidden = false; render(); }
-    function nextVerse() { idx = (idx + 1) % verses.length; hidden = false; render(); }
-    function randomVerse() { idx = Math.floor(Math.random() * verses.length); hidden = false; render(); }
+    function updateFavButton() {
+      var on = isFav(currentVerse());
+      var btn = document.getElementById("favBtn");
+      btn.textContent = on ? "★" : "☆";
+      btn.classList.toggle("on", on);
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+      document.getElementById("favListBtn").textContent = "收藏 (" + verses.filter(isFav).length + ")";
+
+      var m = isMastered(currentVerse());
+      var mBtn = document.getElementById("markBtn");
+      mBtn.textContent = m ? "✓" : "○";
+      mBtn.classList.toggle("on", m);
+      mBtn.setAttribute("aria-pressed", m ? "true" : "false");
+    }
+
+    function toggleMastered() {
+      var key = verseKey(currentVerse());
+      var i = mastered.indexOf(key);
+      if (i >= 0) mastered.splice(i, 1);
+      else mastered.push(key);
+      saveMastered();
+      updateFavButton();
+      if (document.getElementById("statModal").classList.contains("open")) renderStat();
+    }
+
+    function toggleFav() {
+      var key = verseKey(currentVerse());
+      var i = favs.indexOf(key);
+      if (i >= 0) favs.splice(i, 1);
+      else favs.push(key);
+      saveFavs();
+      updateFavButton();
+      if (document.getElementById("favModal").classList.contains("open")) renderFavList();
+    }
+
+    function openFavList() {
+      renderFavList();
+      document.getElementById("favModal").classList.add("open");
+      document.body.style.overflow = "hidden";
+    }
+
+    function closeFavList(e) {
+      if (e && e.target !== document.getElementById("favModal")) return;
+      document.getElementById("favModal").classList.remove("open");
+      document.body.style.overflow = "";
+    }
+
+    function renderFavList() {
+      var box = document.getElementById("favList");
+      var items = verses.filter(isFav);
+      if (!items.length) {
+        box.innerHTML = '<div class="fav-empty">还没有收藏的经文，点卡片右上角的 ☆ 即可收藏。</div>';
+        return;
+      }
+      box.innerHTML = items.map(function (v) {
+        var k = encodeURIComponent(verseKey(v)).replace(/'/g, "%27");
+        return '<div class="item" onclick="jumpToFav(\'' + k + '\')">' +
+          '<div class="fav-item-ref"><strong>' + (v.ref || "无出处") + '</strong> · ' + (v.tag || "默想") + '</div>' +
+          '<div class="fav-item-text">' + v.text + '</div>' +
+          '</div>';
+      }).join("");
+    }
+
+    function jumpToFav(encodedKey) {
+      var key = decodeURIComponent(encodedKey);
+      activeTag = "";
+      for (var i = 0; i < verses.length; i++) {
+        if (verseKey(verses[i]) === key) { idx = i; break; }
+      }
+      hidden = mode !== "normal";
+      closeFavList();
+      flashCard();
+      render();
+    }
+
+    function openStat() {
+      renderStat();
+      document.getElementById("statModal").classList.add("open");
+      document.body.style.overflow = "hidden";
+    }
+
+    function closeStat(e) {
+      if (e && e.target !== document.getElementById("statModal")) return;
+      document.getElementById("statModal").classList.remove("open");
+      document.body.style.overflow = "";
+    }
+
+    function renderStat() {
+      var total = verses.length;
+      var done = verses.filter(isMastered).length;
+      var pct = total ? Math.round(done / total * 100) : 0;
+      var html = '<div class="stat-summary">已掌握 <strong>' + done + '</strong> / ' + total +
+        ' 条（' + pct + '%）</div>' +
+        '<div class="stat-bar"><i style="width:' + pct + '%"></i></div>';
+
+      var tags = getTags();
+      var rows = tags.map(function (t) {
+        var group = verses.filter(function (v) { return (v.tag || "默想") === t; });
+        var gDone = group.filter(isMastered).length;
+        var gPct = group.length ? Math.round(gDone / group.length * 100) : 0;
+        return '<div class="stat-tag-row"><span>' + t + '</span>' +
+          '<div class="stat-bar"><i style="width:' + gPct + '%"></i></div>' +
+          '<span>' + gDone + '/' + group.length + '</span></div>';
+      }).join("");
+      html += '<div class="stat-tags">' + rows + '</div>';
+      document.getElementById("statBody").innerHTML = html;
+    }
+
+    function flashCard() {
+      var card = document.getElementById("card");
+      card.classList.remove("swap");
+      void card.offsetWidth;
+      card.classList.add("swap");
+    }
+
+    var swiped = false;
+    function toggleHide() {
+      if (swiped) { swiped = false; return; }
+      hidden = !hidden;
+      render();
+    }
+    function prevVerse() {
+      var n = getVisible().length;
+      idx = (idx - 1 + n) % n;
+      hidden = mode !== "normal";
+      flashCard();
+      render();
+    }
+    function nextVerse() {
+      var n = getVisible().length;
+      idx = (idx + 1) % n;
+      hidden = mode !== "normal";
+      flashCard();
+      render();
+    }
+    function randomVerse() {
+      var n = getVisible().length;
+      idx = Math.floor(Math.random() * n);
+      hidden = mode !== "normal";
+      flashCard();
+      render();
+    }
+    function setTag(i) {
+      activeTag = i < 0 ? "" : (getTags()[i] || "");
+      idx = 0;
+      hidden = mode !== "normal";
+      render();
+    }
+    function setMode(m) {
+      mode = m;
+      hidden = m !== "normal";
+      render();
+    }
+
+    var touchX = 0, touchY = 0;
+    (function () {
+      var card = document.getElementById("card");
+      card.addEventListener("touchstart", function (e) {
+        if (e.touches.length !== 1) return;
+        touchX = e.touches[0].clientX;
+        touchY = e.touches[0].clientY;
+      }, { passive: true });
+      card.addEventListener("touchend", function (e) {
+        if (!e.changedTouches.length) return;
+        var dx = e.changedTouches[0].clientX - touchX;
+        var dy = e.changedTouches[0].clientY - touchY;
+        if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+          swiped = true;
+          setTimeout(function () { swiped = false; }, 400);
+          if (dx < 0) nextVerse(); else prevVerse();
+        }
+      }, { passive: true });
+    })();
 
     function setBg(i) {
       customBg = "";
@@ -350,7 +735,9 @@
       document.getElementById("inRef").value = "";
       document.getElementById("inTag").value = "";
       document.getElementById("inText").value = "";
+      activeTag = "";
       idx = 0;
+      hidden = mode !== "normal";
       render();
       renderList();
       alert("已保存");
@@ -369,6 +756,9 @@
       if (verses.length <= 1) return alert("至少保留一条经文");
       verses.splice(i, 1);
       localStorage.setItem(KEY, JSON.stringify(verses));
+      if (activeTag && !getVisible().length) activeTag = "";
+      idx = 0;
+      hidden = mode !== "normal";
       renderList();
       render();
     }
@@ -377,7 +767,9 @@
       if (!confirm("恢复为内置的 50 条经文？当前自定义修改会被覆盖。")) return;
       verses = DEFAULTS.slice();
       localStorage.setItem(KEY, JSON.stringify(verses));
+      activeTag = "";
       idx = 0;
+      hidden = mode !== "normal";
       render();
       renderList();
     }
@@ -400,7 +792,9 @@
           if (Array.isArray(arr) && arr.length) {
             verses = arr;
             localStorage.setItem(KEY, JSON.stringify(verses));
+            activeTag = "";
             idx = 0;
+            hidden = mode !== "normal";
             render();
             renderList();
             alert("导入成功");
@@ -414,14 +808,20 @@
       document.getElementById("previewImg").src = dataUrl;
       document.getElementById("downloadLink").href = dataUrl;
       document.getElementById("previewModal").classList.add("open");
+      document.body.style.overflow = "hidden";
     }
 
     function closePreview() {
       document.getElementById("previewModal").classList.remove("open");
+      document.body.style.overflow = "";
     }
 
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") { closePreview(); closeFavList(); closeStat(); }
+    });
+
     function saveImage() {
-      var v = verses[idx % verses.length];
+      var v = currentVerse();
       var b = BGS[bgIdx % BGS.length];
       var c = document.createElement("canvas");
       c.width = 1080;
@@ -441,12 +841,12 @@
         ctx.fillRect(0, 0, 1080, 1440);
 
         ctx.fillStyle = "rgba(251,247,240,0.9)";
-        ctx.font = "32px sans-serif";
+        ctx.font = "34px sans-serif";
         ctx.textAlign = "left";
         ctx.fillText("#" + (v.tag || "默想"), 72, 100);
 
         ctx.fillStyle = "#fbf7f0";
-        ctx.font = "bold 52px serif";
+        ctx.font = "bold 58px serif";
         ctx.textAlign = "center";
         var chars = (v.text || "").split("");
         var line = "";
@@ -462,14 +862,14 @@
         }
         if (line) lines.push(line);
 
-        var lineHeight = 88;
+        var lineHeight = 96;
         var totalHeight = lines.length * lineHeight;
         var y = (1440 - totalHeight) / 2 + 24;
         for (var j = 0; j < lines.length; j++) {
           ctx.fillText(lines[j], 540, y + j * lineHeight);
         }
 
-        ctx.font = "36px serif";
+        ctx.font = "40px serif";
         ctx.fillText(v.ref || "", 540, 1320);
 
         try {
