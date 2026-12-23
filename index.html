@@ -36,8 +36,23 @@
       transition: background 0.25s ease;
       touch-action: pan-y;
     }
-    .card.swap { animation: cardFade 0.18s ease; }
-    @keyframes cardFade { from { opacity: 0.72; } to { opacity: 1; } }
+    /* 切经文动效 */
+    .fx-slide-next { animation: fxSlideNext 0.3s ease-out; }
+    .fx-slide-prev { animation: fxSlidePrev 0.3s ease-out; }
+    @keyframes fxSlideNext { from { opacity: 0.3; transform: translateX(30px); } to { opacity: 1; transform: none; } }
+    @keyframes fxSlidePrev { from { opacity: 0.3; transform: translateX(-30px); } to { opacity: 1; transform: none; } }
+
+    /* 翻书：绕书脊翻转，配明暗变化 */
+    .fx-flip-next { transform-origin: left center; animation: fxBookNext 0.5s cubic-bezier(.4, 0, .2, 1); }
+    .fx-flip-prev { transform-origin: right center; animation: fxBookPrev 0.5s cubic-bezier(.4, 0, .2, 1); }
+    @keyframes fxBookNext {
+      from { opacity: 0.55; filter: brightness(0.55); transform: perspective(1100px) rotateY(88deg); }
+      to   { opacity: 1; filter: brightness(1); transform: perspective(1100px) rotateY(0); }
+    }
+    @keyframes fxBookPrev {
+      from { opacity: 0.55; filter: brightness(0.55); transform: perspective(1100px) rotateY(-88deg); }
+      to   { opacity: 1; filter: brightness(1); transform: perspective(1100px) rotateY(0); }
+    }
     .card::before {
       content: "";
       position: absolute;
@@ -280,6 +295,13 @@
           <button id="modeBlank" onclick="setMode('blank')">挖空背诵</button>
         </div>
       </div>
+      <div class="mode-row">
+        <span class="mode-label">切换动效</span>
+        <div class="mode-switch">
+          <button id="fxSlide" class="active" onclick="setFx('slide')">平移</button>
+          <button id="fxFlip" onclick="setFx('flip')">翻书</button>
+        </div>
+      </div>
 
       <div class="bar">
         <button onclick="prevVerse()">上一条</button>
@@ -505,6 +527,12 @@
     var hidden = false;
     var activeTag = "";   // "" 表示全部主题
     var mode = "normal";  // normal | initial | blank
+    var FX_KEY = "bible_fx_v4";
+    var fx = "slide";     // slide | flip
+    try {
+      var savedFx = localStorage.getItem(FX_KEY);
+      if (savedFx === "slide" || savedFx === "flip") fx = savedFx;
+    } catch (e) {}
     var bgIdx = Number(localStorage.getItem(BG_IDX_KEY) || 0) % BGS.length;
     var customBg = "";
     try { customBg = localStorage.getItem(BG_KEY) || ""; } catch (e) {}
@@ -612,6 +640,10 @@
       for (var m in ids) {
         document.getElementById(ids[m]).classList.toggle("active", mode === m);
       }
+      var fxIds = { slide: "fxSlide", flip: "fxFlip" };
+      for (var f in fxIds) {
+        document.getElementById(fxIds[f]).classList.toggle("active", fx === f);
+      }
     }
 
     function render() {
@@ -709,8 +741,8 @@
       }
       hidden = mode !== "normal";
       closeFavList();
-      flashCard();
       render();
+      flashCard("next");
     }
 
     function openStat() {
@@ -746,16 +778,23 @@
       document.getElementById("statBody").innerHTML = html;
     }
 
-    function flashCard() {
+    var FX_CLASSES = ["fx-slide-next", "fx-slide-prev", "fx-flip-next", "fx-flip-prev"];
+    function flashCard(dir) {
       var card = document.getElementById("card");
-      card.classList.remove("swap");
+      card.classList.remove.apply(card.classList, FX_CLASSES);
       void card.offsetWidth;
-      card.classList.add("swap");
+      var cls = "fx-" + fx + "-" + (dir === "prev" ? "prev" : "next");
+      card.classList.add(cls);
+    }
+    function setFx(name) {
+      fx = name;
+      try { localStorage.setItem(FX_KEY, fx); } catch (e) {}
+      render();
     }
 
     var swiped = false;
     function toggleHide() {
-      if (swiped) { swiped = false; return; }
+      if (swiped) return;
       if (mode === "normal") return;
       hidden = !hidden;
       render();
@@ -764,22 +803,22 @@
       var n = getVisible().length;
       idx = (idx - 1 + n) % n;
       hidden = mode !== "normal";
-      flashCard();
       render();
+      flashCard("prev");
     }
     function nextVerse() {
       var n = getVisible().length;
       idx = (idx + 1) % n;
       hidden = mode !== "normal";
-      flashCard();
       render();
+      flashCard("next");
     }
     function randomVerse() {
       var n = getVisible().length;
       idx = Math.floor(Math.random() * n);
       hidden = mode !== "normal";
-      flashCard();
       render();
+      flashCard("next");
     }
     function setTag(i) {
       activeTag = i < 0 ? "" : (getTags()[i] || "");
@@ -811,6 +850,14 @@
           if (dx < 0) nextVerse(); else prevVerse();
         }
       }, { passive: true });
+      // 点卡片左半边 → 上一条，右半边 → 下一条
+      card.addEventListener("click", function (e) {
+        if (swiped) return;
+        if (e.target.closest("button")) return;
+        if (e.target.id === "verseText" && mode !== "normal") return; // 背诵模式下点经文是显示/隐藏原文
+        var rect = card.getBoundingClientRect();
+        if (e.clientX - rect.left < rect.width / 2) prevVerse(); else nextVerse();
+      });
     })();
 
     function setBg(i) {
