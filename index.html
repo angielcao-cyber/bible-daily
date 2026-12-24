@@ -1003,22 +1003,24 @@
         ctx.fillStyle = "rgba(0,0,0,0.34)";
         ctx.fillRect(0, 0, 1080, 1440);
 
-        ctx.fillStyle = "rgba(251,247,240,0.9)";
-        ctx.font = "34px sans-serif";
-        ctx.textAlign = "left";
-        ctx.fillText("#" + (v.tag || "默想"), 72, 100);
-
+        // 与卡片字体一致（宋体衬线、非粗体）
+        var verseFont = '58px "Songti SC", "Noto Serif SC", Georgia, serif';
         ctx.fillStyle = "#fbf7f0";
-        ctx.font = "bold 58px serif";
+        ctx.font = verseFont;
         ctx.textAlign = "center";
         var chars = (v.text || "").split("");
         var line = "";
         var lines = [];
+        var noStart = "。，、；：！？）】》」』”’…·"; // 避头标点：不单独出现在行首
         for (var i = 0; i < chars.length; i++) {
           var test = line + chars[i];
           if (ctx.measureText(test).width > 860 && line) {
-            lines.push(line);
-            line = chars[i];
+            if (noStart.indexOf(chars[i]) >= 0) {
+              line = test; // 标点挤在本行末尾，避免第二行只孤零零一个句号
+            } else {
+              lines.push(line);
+              line = chars[i];
+            }
           } else {
             line = test;
           }
@@ -1030,20 +1032,20 @@
         var y = (1440 - totalHeight) / 2 + 24;
 
         ctx.fillStyle = "rgba(251,247,240,0.26)";
-        ctx.font = "160px Georgia, serif";
+        ctx.font = '150px Georgia, serif';
         ctx.textAlign = "left";
-        ctx.fillText("\u201C", 96, y + 40);
+        ctx.fillText("\u201C", 96, y - 110);
         ctx.textAlign = "right";
-        ctx.fillText("\u201D", 984, y + totalHeight + 10);
+        ctx.fillText("\u201D", 984, y + totalHeight + 75);
 
         ctx.fillStyle = "#fbf7f0";
-        ctx.font = "bold 58px serif";
+        ctx.font = verseFont;
         ctx.textAlign = "center";
         for (var j = 0; j < lines.length; j++) {
           ctx.fillText(lines[j], 540, y + j * lineHeight);
         }
 
-        ctx.font = "40px serif";
+        ctx.font = '40px "PingFang SC", "Microsoft YaHei", sans-serif';
         var refW = ctx.measureText(v.ref || "").width;
         ctx.fillStyle = "rgba(251,247,240,0.4)";
         ctx.fillRect(540 - refW / 2 - 27 - 50, 1306, 50, 1);
