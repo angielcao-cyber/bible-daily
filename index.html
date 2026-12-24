@@ -723,6 +723,11 @@
       if (Array.isArray(savedMastered)) mastered = savedMastered;
     } catch (e) {}
 
+    function esc(s) {
+      return String(s == null ? "" : s)
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    }
     function verseKey(v) { return (v.ref || "") + "\u0001" + (v.text || ""); }
     function isFav(v) { return favs.indexOf(verseKey(v)) >= 0; }
     function isMastered(v) { return mastered.indexOf(verseKey(v)) >= 0; }
@@ -745,12 +750,12 @@
       var grid = document.getElementById("bgGrid");
       grid.innerHTML = BGS.map(function (b, i) {
         var active = !customBg && i === bgIdx ? " active" : "";
-        return '<button class="bg-btn' + active + '" style="background:linear-gradient(155deg,' + b.c1 + ',' + b.c2 + ');" onclick="setBg(' + i + ')">' + b.name + '</button>';
+        return '<button class="bg-btn' + active + '" style="background:linear-gradient(155deg,' + esc(b.c1) + ',' + esc(b.c2) + ');" onclick="setBg(' + i + ')">' + esc(b.name) + '</button>';
       }).join("");
       var pgrid = document.getElementById("photoGrid");
       pgrid.innerHTML = PHOTO_BGS.map(function (p, i) {
         var active = customBg === p.data ? " active" : "";
-        return '<button class="photo-btn' + active + '" style="background-image:url(\'' + p.data + '\');" onclick="setPhotoBg(' + i + ')" title="' + p.name + '"></button>';
+        return '<button class="photo-btn' + active + '" style="background-image:url(\'' + esc(p.data) + '\');" onclick="setPhotoBg(' + i + ')" title="' + esc(p.name) + '"></button>';
       }).join("");
     }
 
@@ -779,7 +784,7 @@
       var items = ["全部"].concat(tags);
       document.getElementById("tagFilter").innerHTML = items.map(function (t, i) {
         var active = (i === 0 ? "" : t) === activeTag ? " active" : "";
-        return '<button class="tag-chip' + active + '" onclick="setTag(' + (i - 1) + ')">' + t + '</button>';
+        return '<button class="tag-chip' + active + '" onclick="setTag(' + (i - 1) + ')">' + esc(t) + '</button>';
       }).join("");
     }
 
@@ -873,8 +878,8 @@
       box.innerHTML = items.map(function (v) {
         var k = encodeURIComponent(verseKey(v)).replace(/'/g, "%27");
         return '<div class="item" onclick="jumpToFav(\'' + k + '\')">' +
-          '<div class="fav-item-ref"><strong>' + (v.ref || "无出处") + '</strong> · ' + (v.tag || "默想") + '</div>' +
-          '<div class="fav-item-text">' + v.text + '</div>' +
+          '<div class="fav-item-ref"><strong>' + esc(v.ref || "无出处") + '</strong> · ' + esc(v.tag || "默想") + '</div>' +
+          '<div class="fav-item-text">' + esc(v.text) + '</div>' +
           '</div>';
       }).join("");
     }
@@ -915,7 +920,7 @@
         var group = verses.filter(function (v) { return (v.tag || "默想") === t; });
         var gDone = group.filter(isMastered).length;
         var gPct = group.length ? Math.round(gDone / group.length * 100) : 0;
-        return '<div class="stat-tag-row"><span>' + t + '</span>' +
+        return '<div class="stat-tag-row"><span>' + esc(t) + '</span>' +
           '<div class="stat-bar"><i style="width:' + gPct + '%"></i></div>' +
           '<span>' + gDone + '/' + group.length + '</span></div>';
       }).join("");
@@ -1035,8 +1040,8 @@
     function renderList() {
       var box = document.getElementById("listBox");
       box.innerHTML = verses.map(function (v, i) {
-        return '<div class="item"><strong>' + (v.ref || "无出处") + '</strong> · ' + (v.tag || "") +
-          '<div style="margin:6px 0;">' + v.text + '</div>' +
+        return '<div class="item"><strong>' + esc(v.ref || "无出处") + '</strong> · ' + esc(v.tag || "") +
+          '<div style="margin:6px 0;">' + esc(v.text) + '</div>' +
           '<button onclick="delVerse(' + i + ')">删除</button></div>';
       }).join("");
     }
