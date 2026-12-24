@@ -329,6 +329,15 @@
         <label class="btn">导入 JSON<input type="file" accept=".json,application/json" onchange="importJson(event)"></label>
         <button onclick="resetDefaults()">恢复内置211条</button>
       </div>
+      <div id="importPanel" class="item" style="display:none;">
+        <div id="importInfo" class="bk-desc" style="white-space:pre-line;"></div>
+        <div class="bk-row" style="flex-wrap:wrap;">
+          <button class="primary" onclick="applyImport('merge')">合并导入（推荐）</button>
+          <button onclick="applyImport('overwrite')">覆盖导入</button>
+          <button onclick="cancelImport()">取消</button>
+        </div>
+        <div id="importMsg" class="bk-msg"></div>
+      </div>
       <div id="listBox"></div>
     </div>
   </div>
@@ -1074,25 +1083,125 @@
       a.click();
     }
 
+    var pendingImport = null; // 暂存校验通过的导入数据，等用户选择合并/覆盖
+
+    function validateVerseItem(o) {
+      if (!o || typeof o !== "object" || Array.isArray(o)) return null;
+      if (typeof o.ref !== "string" || typeof o.text !== "string") return null;
+      if (o.tag !== undefined && typeof o.tag !== "string") return null;
+      var ref = o.ref.trim(), text = o.text.trim();
+      var tag = (o.tag || "").trim() || "默想";
+      if (!ref || !text) return null;
+      return { ref: ref, tag: tag, text: text };
+    }
+
+    function importMsg(text, cls) {
+      var el = document.getElementById("importMsg");
+      el.textContent = text;
+      el.className = "bk-msg" + (cls ? " " + cls : "");
+    }
+
     function importJson(e) {
-      var f = e.target.files && e.target.files[0];
+      var input = e.target;
+      var f = input.files && input.files[0];
       if (!f) return;
+      var panel = document.getElementById("importPanel");
+      var info = document.getElementById("importInfo");
+      pendingImport = null;
+      panel.style.display = "block";
+      info.textContent = "";
+      importMsg("正在校验文件…");
       var r = new FileReader();
       r.onload = function () {
+        var arr, parsed;
         try {
-          var arr = JSON.parse(String(r.result || "[]"));
-          if (Array.isArray(arr) && arr.length) {
-            verses = arr;
-            localStorage.setItem(KEY, JSON.stringify(verses));
-            activeTag = "";
-            idx = 0;
-                  render();
-            renderList();
-            alert("导入成功");
-          }
-        } catch (err) { alert("JSON 格式不对"); }
+          parsed = JSON.parse(String(r.result || ""));
+        } catch (err) {
+          importMsg("导入失败：JSON 格式无法解析，请检查文件内容。现有经文未做任何改变。", "err");
+          return;
+        }
+        if (!Array.isArray(parsed)) {
+          importMsg("导入失败：根节点必须是数组（形如 [{ref, tag, text}, ...]）。现有经文未做任何改变。", "err");
+          return;
+        }
+        if (!parsed.length) {
+          importMsg("导入失败：文件是空数组，没有可导入的经文。现有经文未做任何改变。", "err");
+          return;
+        }
+        var valid = [], invalid = 0, fileDup = 0;
+        var seen = {};
+        for (var i = 0; i < parsed.length; i++) {
+          var item = validateVerseItem(parsed[i]);
+          if (!item) { invalid++; continue; }
+          var k = verseKey(item);
+          if (seen[k]) { fileDup++; continue; }
+          seen[k] = 1;
+          valid.push(item);
+        }
+        if (!valid.length) {
+          importMsg("导入失败：没有合法的经文（每条需含非空的 ref 和 text，tag 可选）。共 " + invalid + " 条无效。现有经文未做任何改变。", "err");
+          return;
+        }
+        var existKeys = {};
+        for (var j = 0; j < verses.length; j++) existKeys[verseKey(verses[j])] = 1;
+        var dupWithCurrent = 0;
+        for (var m = 0; m < valid.length; m++) if (existKeys[verseKey(valid[m])]) dupWithCurrent++;
+        var willAdd = valid.length - dupWithCurrent;
+        pendingImport = { valid: valid, invalid: invalid, fileDup: fileDup, total: parsed.length };
+        info.textContent = "校验通过：原有 " + verses.length + " 条 · 文件 " + parsed.length +
+          " 条 · 有效 " + valid.length + " 条 · 无效 " + invalid + " 条 · 文件内重复 " + fileDup +
+          " 条 · 与现有重复 " + dupWithCurrent + " 条 · 预计新增 " + willAdd + " 条。" +
+          "\n请选择「合并导入」（保留现有，跳过重复）或「覆盖导入」（替换全部，需二次确认）。";
+        importMsg("");
+      };
+      r.onerror = function () {
+        importMsg("导入失败：文件读取出错。现有经文未做任何改变。", "err");
       };
       r.readAsText(f);
+      input.value = ""; // 允许重复选择同一文件
+    }
+
+    function applyImport(mode) {
+      if (!pendingImport) { importMsg("请先选择并校验一个 JSON 文件。", "err"); return; }
+      var data = pendingImport;
+      var before = verses.length;
+      var added = 0, dup = data.fileDup + 0;
+      if (mode === "overwrite") {
+        var ok = confirm("警告：覆盖导入将删除当前全部 " + before + " 条经文，并用文件中的 " +
+          data.valid.length + " 条有效经文替换，此操作不可撤销。\n确定要覆盖吗？");
+        if (!ok) { importMsg("已取消覆盖导入，现有经文未做任何改变。"); return; }
+        verses = data.valid.slice();
+        added = verses.length;
+      } else {
+        var existKeys = {};
+        for (var i = 0; i < verses.length; i++) existKeys[verseKey(verses[i])] = 1;
+        for (var j = 0; j < data.valid.length; j++) {
+          var v = data.valid[j];
+          var k = verseKey(v);
+          if (existKeys[k]) { dup++; continue; }
+          existKeys[k] = 1;
+          verses.push(v);
+          added++;
+        }
+      }
+      (function () {
+        try { localStorage.setItem(KEY, JSON.stringify(verses)); } catch (err) { alert("保存失败：本地存储可能已满"); }
+      })();
+      activeTag = "";
+      idx = 0;
+      render();
+      renderList();
+      pendingImport = null;
+      document.getElementById("importPanel").style.display = "none";
+      importMsg("导入完成（" + (mode === "overwrite" ? "覆盖" : "合并") + "）：原有 " + before +
+        " 条 · 文件 " + data.total + " 条 · 新增 " + added + " 条 · 重复 " + dup +
+        " 条 · 无效 " + data.invalid + " 条 · 现有总计 " + verses.length + " 条。", "ok");
+    }
+
+    function cancelImport() {
+      pendingImport = null;
+      document.getElementById("importPanel").style.display = "none";
+      importMsg("已取消导入，现有经文未做任何改变。");
     }
 
     function openPreview(dataUrl) {
