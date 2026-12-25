@@ -1166,27 +1166,35 @@
       var data = pendingImport;
       var before = verses.length;
       var added = 0, dup = data.fileDup + 0;
+      var nextVerses;
       if (mode === "overwrite") {
         var ok = confirm("警告：覆盖导入将删除当前全部 " + before + " 条经文，并用文件中的 " +
           data.valid.length + " 条有效经文替换，此操作不可撤销。\n确定要覆盖吗？");
         if (!ok) { importMsg("已取消覆盖导入，现有经文未做任何改变。"); return; }
-        verses = data.valid.slice();
-        added = verses.length;
+        nextVerses = data.valid.slice();
+        added = nextVerses.length;
       } else {
+        nextVerses = verses.slice();
         var existKeys = {};
-        for (var i = 0; i < verses.length; i++) existKeys[verseKey(verses[i])] = 1;
+        for (var i = 0; i < nextVerses.length; i++) existKeys[verseKey(nextVerses[i])] = 1;
         for (var j = 0; j < data.valid.length; j++) {
           var v = data.valid[j];
           var k = verseKey(v);
           if (existKeys[k]) { dup++; continue; }
           existKeys[k] = 1;
-          verses.push(v);
+          nextVerses.push(v);
           added++;
         }
       }
-      (function () {
-        try { localStorage.setItem(KEY, JSON.stringify(verses)); } catch (err) { alert("保存失败：本地存储可能已满"); }
-      })();
+      var serialized;
+      try {
+        serialized = JSON.stringify(nextVerses);
+        localStorage.setItem(KEY, serialized);
+      } catch (err) {
+        importMsg("保存失败：本地存储可能已满或不可用，导入未生效。原有经文和本地数据均未改变，请清理空间后重试。", "err");
+        return;
+      }
+      verses = nextVerses;
       activeTag = "";
       idx = 0;
       render();
