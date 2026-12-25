@@ -266,6 +266,10 @@
     .bk-msg.ok { color: #4d7a3f; }
     .bk-msg.err { color: #b91c1c; }
     .bk-div { height: 1px; background: #e5dfd5; margin: 16px 0; }
+    /* 版本信息 */
+    .version-footer { margin: 8px 0 4px; padding-top: 14px; border-top: 1px solid #e5dfd5; text-align: center; color: #8e857a; font-size: 11px; line-height: 1.7; }
+    .version-footer .vf-title { font-size: 12px; letter-spacing: 0.06em; color: #7a7166; }
+    .version-footer .vf-meta span { color: #6c645b; }
   </style>
 </head>
 <body>
@@ -340,6 +344,13 @@
       </div>
       <div id="listBox"></div>
     </div>
+
+    <footer id="versionFooter" class="version-footer">
+      <div class="vf-title">Bible Daily</div>
+      <div>每日背经 · 默想 · 学习</div>
+      <div class="vf-meta">当前版本 <span id="verNum"></span></div>
+      <div class="vf-meta">发布渠道 <span id="verChannel"></span></div>
+    </footer>
   </div>
 
   <div id="previewModal" class="modal" onclick="closePreview(event)">
@@ -1484,7 +1495,23 @@
       }
     }
 
+    var VERSION = "v2.0.0";
+    function detectChannel(host) {
+      var h = (host !== undefined ? host : (location.hostname || "")).toLowerCase();
+      if (h.indexOf("github.io") !== -1) return "GitHub Pages";
+      if (h.indexOf("workbuddy.cc") !== -1 || h.indexOf("workbuddy") !== -1) return "WorkBuddy";
+      if (!h || h === "localhost" || h === "127.0.0.1") return "本地预览";
+      return h;
+    }
+    function renderVersion() {
+      var n = document.getElementById("verNum");
+      var c = document.getElementById("verChannel");
+      if (n) n.textContent = VERSION;
+      if (c) c.textContent = detectChannel();
+    }
+
     render();
+    renderVersion();
   </script>
 </body>
 </html>
