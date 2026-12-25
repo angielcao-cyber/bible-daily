@@ -266,6 +266,10 @@
     .bk-msg.ok { color: #4d7a3f; }
     .bk-msg.err { color: #b91c1c; }
     .bk-div { height: 1px; background: #e5dfd5; margin: 16px 0; }
+    /* 版本信息 */
+    .version-footer { margin: 8px 0 4px; padding-top: 14px; border-top: 1px solid #e5dfd5; text-align: center; color: #8e857a; font-size: 11px; line-height: 1.7; }
+    .version-footer .vf-title { font-size: 12px; letter-spacing: 0.06em; color: #7a7166; }
+    .version-footer .vf-meta span { color: #6c645b; }
   </style>
 </head>
 <body>
@@ -329,8 +333,24 @@
         <label class="btn">导入 JSON<input type="file" accept=".json,application/json" onchange="importJson(event)"></label>
         <button onclick="resetDefaults()">恢复内置211条</button>
       </div>
+      <div id="importPanel" class="item" style="display:none;">
+        <div id="importInfo" class="bk-desc" style="white-space:pre-line;"></div>
+        <div class="bk-row" style="flex-wrap:wrap;">
+          <button class="primary" onclick="applyImport('merge')">合并导入（推荐）</button>
+          <button onclick="applyImport('overwrite')">覆盖导入</button>
+          <button onclick="cancelImport()">取消</button>
+        </div>
+        <div id="importMsg" class="bk-msg"></div>
+      </div>
       <div id="listBox"></div>
     </div>
+
+    <footer id="versionFooter" class="version-footer">
+      <div class="vf-title">Bible Daily</div>
+      <div>每日背经 · 默想 · 学习</div>
+      <div class="vf-meta">当前版本 <span id="verNum"></span></div>
+      <div class="vf-meta">发布渠道 <span id="verChannel"></span></div>
+    </footer>
   </div>
 
   <div id="previewModal" class="modal" onclick="closePreview(event)">
@@ -723,6 +743,11 @@
       if (Array.isArray(savedMastered)) mastered = savedMastered;
     } catch (e) {}
 
+    function esc(s) {
+      return String(s == null ? "" : s)
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    }
     function verseKey(v) { return (v.ref || "") + "\u0001" + (v.text || ""); }
     function isFav(v) { return favs.indexOf(verseKey(v)) >= 0; }
     function isMastered(v) { return mastered.indexOf(verseKey(v)) >= 0; }
@@ -745,12 +770,12 @@
       var grid = document.getElementById("bgGrid");
       grid.innerHTML = BGS.map(function (b, i) {
         var active = !customBg && i === bgIdx ? " active" : "";
-        return '<button class="bg-btn' + active + '" style="background:linear-gradient(155deg,' + b.c1 + ',' + b.c2 + ');" onclick="setBg(' + i + ')">' + b.name + '</button>';
+        return '<button class="bg-btn' + active + '" style="background:linear-gradient(155deg,' + esc(b.c1) + ',' + esc(b.c2) + ');" onclick="setBg(' + i + ')">' + esc(b.name) + '</button>';
       }).join("");
       var pgrid = document.getElementById("photoGrid");
       pgrid.innerHTML = PHOTO_BGS.map(function (p, i) {
         var active = customBg === p.data ? " active" : "";
-        return '<button class="photo-btn' + active + '" style="background-image:url(\'' + p.data + '\');" onclick="setPhotoBg(' + i + ')" title="' + p.name + '"></button>';
+        return '<button class="photo-btn' + active + '" style="background-image:url(\'' + esc(p.data) + '\');" onclick="setPhotoBg(' + i + ')" title="' + esc(p.name) + '"></button>';
       }).join("");
     }
 
@@ -779,7 +804,7 @@
       var items = ["全部"].concat(tags);
       document.getElementById("tagFilter").innerHTML = items.map(function (t, i) {
         var active = (i === 0 ? "" : t) === activeTag ? " active" : "";
-        return '<button class="tag-chip' + active + '" onclick="setTag(' + (i - 1) + ')">' + t + '</button>';
+        return '<button class="tag-chip' + active + '" onclick="setTag(' + (i - 1) + ')">' + esc(t) + '</button>';
       }).join("");
     }
 
@@ -873,8 +898,8 @@
       box.innerHTML = items.map(function (v) {
         var k = encodeURIComponent(verseKey(v)).replace(/'/g, "%27");
         return '<div class="item" onclick="jumpToFav(\'' + k + '\')">' +
-          '<div class="fav-item-ref"><strong>' + (v.ref || "无出处") + '</strong> · ' + (v.tag || "默想") + '</div>' +
-          '<div class="fav-item-text">' + v.text + '</div>' +
+          '<div class="fav-item-ref"><strong>' + esc(v.ref || "无出处") + '</strong> · ' + esc(v.tag || "默想") + '</div>' +
+          '<div class="fav-item-text">' + esc(v.text) + '</div>' +
           '</div>';
       }).join("");
     }
@@ -915,7 +940,7 @@
         var group = verses.filter(function (v) { return (v.tag || "默想") === t; });
         var gDone = group.filter(isMastered).length;
         var gPct = group.length ? Math.round(gDone / group.length * 100) : 0;
-        return '<div class="stat-tag-row"><span>' + t + '</span>' +
+        return '<div class="stat-tag-row"><span>' + esc(t) + '</span>' +
           '<div class="stat-bar"><i style="width:' + gPct + '%"></i></div>' +
           '<span>' + gDone + '/' + group.length + '</span></div>';
       }).join("");
@@ -1035,8 +1060,8 @@
     function renderList() {
       var box = document.getElementById("listBox");
       box.innerHTML = verses.map(function (v, i) {
-        return '<div class="item"><strong>' + (v.ref || "无出处") + '</strong> · ' + (v.tag || "") +
-          '<div style="margin:6px 0;">' + v.text + '</div>' +
+        return '<div class="item"><strong>' + esc(v.ref || "无出处") + '</strong> · ' + esc(v.tag || "") +
+          '<div style="margin:6px 0;">' + esc(v.text) + '</div>' +
           '<button onclick="delVerse(' + i + ')">删除</button></div>';
       }).join("");
     }
@@ -1069,25 +1094,133 @@
       a.click();
     }
 
+    var pendingImport = null; // 暂存校验通过的导入数据，等用户选择合并/覆盖
+
+    function validateVerseItem(o) {
+      if (!o || typeof o !== "object" || Array.isArray(o)) return null;
+      if (typeof o.ref !== "string" || typeof o.text !== "string") return null;
+      if (o.tag !== undefined && typeof o.tag !== "string") return null;
+      var ref = o.ref.trim(), text = o.text.trim();
+      var tag = (o.tag || "").trim() || "默想";
+      if (!ref || !text) return null;
+      return { ref: ref, tag: tag, text: text };
+    }
+
+    function importMsg(text, cls) {
+      var el = document.getElementById("importMsg");
+      el.textContent = text;
+      el.className = "bk-msg" + (cls ? " " + cls : "");
+    }
+
     function importJson(e) {
-      var f = e.target.files && e.target.files[0];
+      var input = e.target;
+      var f = input.files && input.files[0];
       if (!f) return;
+      var panel = document.getElementById("importPanel");
+      var info = document.getElementById("importInfo");
+      pendingImport = null;
+      panel.style.display = "block";
+      info.textContent = "";
+      importMsg("正在校验文件…");
       var r = new FileReader();
       r.onload = function () {
+        var arr, parsed;
         try {
-          var arr = JSON.parse(String(r.result || "[]"));
-          if (Array.isArray(arr) && arr.length) {
-            verses = arr;
-            localStorage.setItem(KEY, JSON.stringify(verses));
-            activeTag = "";
-            idx = 0;
-                  render();
-            renderList();
-            alert("导入成功");
-          }
-        } catch (err) { alert("JSON 格式不对"); }
+          parsed = JSON.parse(String(r.result || ""));
+        } catch (err) {
+          importMsg("导入失败：JSON 格式无法解析，请检查文件内容。现有经文未做任何改变。", "err");
+          return;
+        }
+        if (!Array.isArray(parsed)) {
+          importMsg("导入失败：根节点必须是数组（形如 [{ref, tag, text}, ...]）。现有经文未做任何改变。", "err");
+          return;
+        }
+        if (!parsed.length) {
+          importMsg("导入失败：文件是空数组，没有可导入的经文。现有经文未做任何改变。", "err");
+          return;
+        }
+        var valid = [], invalid = 0, fileDup = 0;
+        var seen = {};
+        for (var i = 0; i < parsed.length; i++) {
+          var item = validateVerseItem(parsed[i]);
+          if (!item) { invalid++; continue; }
+          var k = verseKey(item);
+          if (seen[k]) { fileDup++; continue; }
+          seen[k] = 1;
+          valid.push(item);
+        }
+        if (!valid.length) {
+          importMsg("导入失败：没有合法的经文（每条需含非空的 ref 和 text，tag 可选）。共 " + invalid + " 条无效。现有经文未做任何改变。", "err");
+          return;
+        }
+        var existKeys = {};
+        for (var j = 0; j < verses.length; j++) existKeys[verseKey(verses[j])] = 1;
+        var dupWithCurrent = 0;
+        for (var m = 0; m < valid.length; m++) if (existKeys[verseKey(valid[m])]) dupWithCurrent++;
+        var willAdd = valid.length - dupWithCurrent;
+        pendingImport = { valid: valid, invalid: invalid, fileDup: fileDup, total: parsed.length };
+        info.textContent = "校验通过：原有 " + verses.length + " 条 · 文件 " + parsed.length +
+          " 条 · 有效 " + valid.length + " 条 · 无效 " + invalid + " 条 · 文件内重复 " + fileDup +
+          " 条 · 与现有重复 " + dupWithCurrent + " 条 · 预计新增 " + willAdd + " 条。" +
+          "\n请选择「合并导入」（保留现有，跳过重复）或「覆盖导入」（替换全部，需二次确认）。";
+        importMsg("");
+      };
+      r.onerror = function () {
+        importMsg("导入失败：文件读取出错。现有经文未做任何改变。", "err");
       };
       r.readAsText(f);
+      input.value = ""; // 允许重复选择同一文件
+    }
+
+    function applyImport(mode) {
+      if (!pendingImport) { importMsg("请先选择并校验一个 JSON 文件。", "err"); return; }
+      var data = pendingImport;
+      var before = verses.length;
+      var added = 0, dup = data.fileDup + 0;
+      var nextVerses;
+      if (mode === "overwrite") {
+        var ok = confirm("警告：覆盖导入将删除当前全部 " + before + " 条经文，并用文件中的 " +
+          data.valid.length + " 条有效经文替换，此操作不可撤销。\n确定要覆盖吗？");
+        if (!ok) { importMsg("已取消覆盖导入，现有经文未做任何改变。"); return; }
+        nextVerses = data.valid.slice();
+        added = nextVerses.length;
+      } else {
+        nextVerses = verses.slice();
+        var existKeys = {};
+        for (var i = 0; i < nextVerses.length; i++) existKeys[verseKey(nextVerses[i])] = 1;
+        for (var j = 0; j < data.valid.length; j++) {
+          var v = data.valid[j];
+          var k = verseKey(v);
+          if (existKeys[k]) { dup++; continue; }
+          existKeys[k] = 1;
+          nextVerses.push(v);
+          added++;
+        }
+      }
+      var serialized;
+      try {
+        serialized = JSON.stringify(nextVerses);
+        localStorage.setItem(KEY, serialized);
+      } catch (err) {
+        importMsg("保存失败：本地存储可能已满或不可用，导入未生效。原有经文和本地数据均未改变，请清理空间后重试。", "err");
+        return;
+      }
+      verses = nextVerses;
+      activeTag = "";
+      idx = 0;
+      render();
+      renderList();
+      pendingImport = null;
+      document.getElementById("importPanel").style.display = "none";
+      importMsg("导入完成（" + (mode === "overwrite" ? "覆盖" : "合并") + "）：原有 " + before +
+        " 条 · 文件 " + data.total + " 条 · 新增 " + added + " 条 · 重复 " + dup +
+        " 条 · 无效 " + data.invalid + " 条 · 现有总计 " + verses.length + " 条。", "ok");
+    }
+
+    function cancelImport() {
+      pendingImport = null;
+      document.getElementById("importPanel").style.display = "none";
+      importMsg("已取消导入，现有经文未做任何改变。");
     }
 
     function openPreview(dataUrl) {
@@ -1362,7 +1495,23 @@
       }
     }
 
+    var VERSION = "v1.0.0";
+    function detectChannel(host) {
+      var h = (host !== undefined ? host : (location.hostname || "")).toLowerCase();
+      if (h.indexOf("github.io") !== -1) return "GitHub Pages";
+      if (h.indexOf("workbuddy.cc") !== -1 || h.indexOf("workbuddy") !== -1) return "WorkBuddy";
+      if (!h || h === "localhost" || h === "127.0.0.1") return "本地预览";
+      return h;
+    }
+    function renderVersion() {
+      var n = document.getElementById("verNum");
+      var c = document.getElementById("verChannel");
+      if (n) n.textContent = VERSION;
+      if (c) c.textContent = detectChannel();
+    }
+
     render();
+    renderVersion();
   </script>
 </body>
 </html>
