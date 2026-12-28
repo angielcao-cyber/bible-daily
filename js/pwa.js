@@ -1,4 +1,5 @@
 // 1B-1A 安卓使用入口优化：浏览器环境识别、引导提示展示、关闭状态管理
+// 1B-1B 增加：standalone 运行状态检测（已从桌面图标独立启动时不再提示添加到桌面）
 // 仅读取 UA 区分四类环境（微信 / iOS / 安卓 / 其他），不识别手机品牌，不假设各品牌浏览器能力相同
 (function () {
   var HINT_KEY = "bible_ui_hint_v1";
@@ -46,6 +47,27 @@
       return detectEnv(ua, tp);
     } catch (e) {
       return "other";
+    }
+  }
+
+  // 1B-1B：是否已以独立窗口（standalone）方式运行
+  // 桌面图标以独立窗口启动时为 true；普通浏览器标签页为 false。
+  // 任何不支持或抛异常的情况一律降级为 false（按普通标签页处理），不阻断页面。
+  function isStandalone() {
+    try {
+      if (navigator && navigator.standalone === true) return true;
+      if (typeof window.matchMedia === "function") {
+        var mq = window.matchMedia("(display-mode: standalone)");
+        if (mq && mq.matches) return true;
+        // 少数实现使用 minimal-ui / fullscreen 变体，同样视为独立窗口
+        var mq2 = window.matchMedia("(display-mode: minimal-ui)");
+        if (mq2 && mq2.matches) return true;
+        var mq3 = window.matchMedia("(display-mode: fullscreen)");
+        if (mq3 && mq3.matches) return true;
+      }
+      return false;
+    } catch (e) {
+      return false;
     }
   }
 
@@ -124,12 +146,15 @@
   }
 
   // 首屏 render 完成后约 800ms 展示（每个环境仅展示一次，已关闭则不再展示）
+  // 1B-1B：已处于独立窗口运行时（从桌面图标启动）不再显示「添加到桌面」提示
   function scheduleEntryHint() {
     var env = currentEnv();
     if (env !== "wechat" && env !== "android") return;
+    if (isStandalone()) return;
     if (isHintDismissed(env)) return;
     setTimeout(function () {
       try {
+        if (isStandalone()) return;
         if (isHintDismissed(env)) return;
         showHint(env);
       } catch (e) {}
@@ -140,6 +165,7 @@
   window.BG_ENTRY_HINT = {
     detectEnv: detectEnv,
     currentEnv: currentEnv,
+    isStandalone: isStandalone,
     readHintState: readHintState,
     isHintDismissed: isHintDismissed,
     scheduleEntryHint: scheduleEntryHint,
