@@ -39,6 +39,7 @@
       closeFavList();
       render();
       flashCard("next");
+      resetReadHistory();
     }
 
     function openStat() {
@@ -61,12 +62,26 @@
 
     function prevVerse() {
       var n = getVisible().length;
-      idx = (idx - 1 + n) % n;
+      if (!n) return;
+      if (!historyKeys.length || histPos < 0) { resetReadHistory(); return; }
+      if (histPos <= 0) return; // 已到历史起点：无动作，不随机、不改按钮样式
+      histPos--;
+      if (!syncIdxToKey(historyKeys[histPos])) { render(); return; }
       render();
       flashCard("prev");
     }
     function nextVerse() {
       var n = getVisible().length;
+      if (!n) return;
+      if (!historyKeys.length || histPos < 0) { resetReadHistory(); return; }
+      if (histPos < historyKeys.length - 1) {
+        histPos++;
+        if (!syncIdxToKey(historyKeys[histPos])) { render(); return; }
+        render();
+        flashCard("next");
+        return;
+      }
+      // 已到历史最新位置：保持原有随机抽取算法不变
       if (n > 1) {
         var cur = idx % n;
         var offset = 1 + Math.floor(Math.random() * (n - 1)); // 随机且避开当前这条
@@ -74,6 +89,7 @@
       } else {
         idx = 0;
       }
+      recordRead(verseKey(getVisible()[idx % n]));
       render();
       flashCard("next");
     }
@@ -81,6 +97,7 @@
       activeTag = i < 0 ? "" : (getTags()[i] || "");
       idx = dayIndex();
       render();
+      resetReadHistory();
     }
     function setBg(i) {
       customBg = "";
@@ -123,6 +140,7 @@
       activeTag = "";
       idx = 0;
       render();
+      resetReadHistory();
       renderList();
       alert("已保存");
     }
@@ -135,6 +153,7 @@
       idx = 0;
       renderList();
       render();
+      resetReadHistory();
     }
 
     function resetDefaults() {
@@ -144,6 +163,7 @@
       activeTag = "";
       idx = 0;
       render();
+      resetReadHistory();
       renderList();
     }
 
@@ -270,6 +290,7 @@
       activeTag = "";
       idx = 0;
       render();
+      resetReadHistory();
       renderList();
       pendingImport = null;
       document.getElementById("importPanel").style.display = "none";
@@ -546,6 +567,7 @@
           try { localStorage.setItem(KEY, JSON.stringify(verses)); } catch (e) {}
         }
         render();
+        resetReadHistory();
         bkMsg("恢复成功：新增收藏 " + nf + " 条、已掌握 " + nm + " 条" + (na ? "、自定义经文 " + na + " 条" : "") + "。", "ok");
       } catch (e) {
         bkMsg("恢复失败：" + e.message + "（请确认备份码完整、无遗漏字符）", "err");

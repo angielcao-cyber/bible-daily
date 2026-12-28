@@ -83,3 +83,32 @@
       if (!list.length) { activeTag = ""; list = verses; }
       return list[idx % list.length];
     }
+
+    // 1A 会话级阅读历史：仅内存态，使用 verseKey 记录身份，不写入 localStorage
+    var historyKeys = [];
+    var histPos = -1;
+    function resetReadHistory() {
+      if (!verses.length) { historyKeys = []; histPos = -1; return; }
+      var list = getVisible();
+      if (!list.length) { activeTag = ""; list = verses; }
+      historyKeys = [verseKey(list[idx % list.length])];
+      histPos = 0;
+    }
+    function syncIdxToKey(key) {
+      if (!verses.length) { historyKeys = []; histPos = -1; return false; }
+      var list = getVisible();
+      if (!list.length) { activeTag = ""; list = verses; }
+      for (var i = 0; i < list.length; i++) {
+        if (verseKey(list[i]) === key) { idx = i; return true; }
+      }
+      resetReadHistory();
+      return false;
+    }
+    function recordRead(key) {
+      if (!historyKeys.length) { resetReadHistory(); return; }
+      if (historyKeys[historyKeys.length - 1] !== key) {
+        historyKeys.push(key);
+        histPos = historyKeys.length - 1;
+      }
+    }
+    resetReadHistory();
