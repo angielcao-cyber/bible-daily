@@ -134,6 +134,7 @@
       if (!text) return alert("请先填写经文内容");
       verses.unshift({ ref: ref, tag: tag, text: text });
       localStorage.setItem(KEY, JSON.stringify(verses));
+      markLibCurrent();
       document.getElementById("inRef").value = "";
       document.getElementById("inTag").value = "";
       document.getElementById("inText").value = "";
@@ -149,6 +150,7 @@
       if (verses.length <= 1) return alert("至少保留一条经文");
       verses.splice(i, 1);
       localStorage.setItem(KEY, JSON.stringify(verses));
+      markLibCurrent();
       if (activeTag && !getVisible().length) activeTag = "";
       idx = 0;
       renderList();
@@ -157,9 +159,10 @@
     }
 
     function resetDefaults() {
-      if (!confirm("恢复为内置的 211 条经文？当前自定义修改会被覆盖。")) return;
+      if (!confirm("恢复为内置的 500 条经文？当前自定义修改会被覆盖。")) return;
       verses = DEFAULTS.slice();
       localStorage.setItem(KEY, JSON.stringify(verses));
+      markLibCurrent();
       activeTag = "";
       idx = 0;
       render();
@@ -286,6 +289,7 @@
         importMsg("保存失败：本地存储可能已满或不可用，导入未生效。原有经文和本地数据均未改变，请清理空间后重试。", "err");
         return;
       }
+      markLibCurrent();
       verses = nextVerses;
       activeTag = "";
       idx = 0;
@@ -560,16 +564,33 @@
         (Array.isArray(obj.a) ? obj.a : []).forEach(function (v) {
           if (!verses.some(function (x) { return verseKey(x) === verseKey(v); })) { verses.push(v); na++; }
         });
-        if (Array.isArray(obj.r) && obj.r.length) {
-          verses = verses.filter(function (v) { return obj.r.indexOf(verseKey(v)) < 0; });
+        var removedKeys = Array.isArray(obj.r) ? obj.r : [];
+        if (removedKeys.length) {
+          verses = verses.filter(function (v) { return removedKeys.indexOf(verseKey(v)) < 0; });
         }
-        if (na || (Array.isArray(obj.r) && obj.r.length)) {
-          try { localStorage.setItem(KEY, JSON.stringify(verses)); } catch (e) {}
+        // 旧备份兼容兜底：旧版默认库包含腓立比书 4:6 / 诗篇 107:1，新版默认库已移除。
+        // 仅当备份的收藏/已掌握引用了该条、且用户未主动删除（不在 r 列表）时补入，保证记录可访问。
+        var nd = 0;
+        if (typeof LEGACY_DUP_VERSES !== "undefined") {
+          for (var di = 0; di < LEGACY_DUP_VERSES.length; di++) {
+            var dv = LEGACY_DUP_VERSES[di], dk = verseKey(dv);
+            if (removedKeys.indexOf(dk) >= 0) continue;
+            if (favs.indexOf(dk) < 0 && mastered.indexOf(dk) < 0) continue;
+            if (!verses.some(function (x) { return verseKey(x) === dk; })) { verses.push(dv); nd++; }
+          }
+        }
+        if (na || removedKeys.length || nd) {
+          try { localStorage.setItem(KEY, JSON.stringify(verses)); }
+          catch (e) { var se = new Error("经文库保存失败（本地存储可能已满或不可用），原有经文未做任何改变"); se.libSave = true; throw se; }
+          markLibCurrent();
+        } else {
+          markLibCurrent();
         }
         render();
         resetReadHistory();
-        bkMsg("恢复成功：新增收藏 " + nf + " 条、已掌握 " + nm + " 条" + (na ? "、自定义经文 " + na + " 条" : "") + "。", "ok");
+        bkMsg("恢复成功：新增收藏 " + nf + " 条、已掌握 " + nm + " 条" + (na ? "、自定义经文 " + na + " 条" : "") + (nd ? "、旧版经文 " + nd + " 条" : "") + "。", "ok");
       } catch (e) {
-        bkMsg("恢复失败：" + e.message + "（请确认备份码完整、无遗漏字符）", "err");
+        if (e && e.libSave) bkMsg("恢复失败：" + e.message + "。", "err");
+        else bkMsg("恢复失败：" + e.message + "（请确认备份码完整、无遗漏字符）", "err");
       }
     }
