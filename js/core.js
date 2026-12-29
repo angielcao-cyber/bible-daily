@@ -11,6 +11,7 @@
     var LIB_KEY = "bible_lib_v1";
     var LIB_VERSION = 500;
     var libPending = null; // 待用户确认的升级（旧库有删改或完全自定义时）
+    var libWasFresh = false; // 本次启动没有任何已保存经文库（新用户 / 经文库键缺失）
 
     function readLibMarker() {
       try { return localStorage.getItem(LIB_KEY) || ""; } catch (e) { return ""; }
@@ -78,7 +79,7 @@
       try {
         saved = JSON.parse(localStorage.getItem(KEY) || "null");
       } catch (e) {}
-      if (!Array.isArray(saved) || !saved.length) return DEFAULTS.slice(); // 新用户：直接 500 条
+      if (!Array.isArray(saved) || !saved.length) { libWasFresh = true; return DEFAULTS.slice(); } // 新用户：直接 500 条
       if (libMarkerVersion(readLibMarker()) >= LIB_VERSION) return saved;
       var have = {}, i;
       for (i = 0; i < saved.length; i++) {
@@ -164,6 +165,22 @@
       var savedMastered = JSON.parse(localStorage.getItem(MASTER_KEY) || "[]");
       if (Array.isArray(savedMastered)) mastered = savedMastered;
     } catch (e) {}
+
+    // 旧版记录兜底：未保存 bible_verses_v4、但收藏/已掌握引用了 v1.3.0 默认库去重的两条旧经文时，
+    // 仅将其补入内存经文库（不写 localStorage、不写迁移标记），保证收藏列表、统计与跳转可正常访问。
+    function appendLegacyDupsForRecords() {
+      if (!libWasFresh || typeof LEGACY_DUP_VERSES === "undefined") return;
+      for (var i = 0; i < LEGACY_DUP_VERSES.length; i++) {
+        var dv = LEGACY_DUP_VERSES[i], dk = verseKey(dv);
+        if (favs.indexOf(dk) < 0 && mastered.indexOf(dk) < 0) continue;
+        var exists = false;
+        for (var j = 0; j < verses.length; j++) {
+          if (verseKey(verses[j]) === dk) { exists = true; break; }
+        }
+        if (!exists) verses.push(dv);
+      }
+    }
+    appendLegacyDupsForRecords();
 
     function esc(s) {
       return String(s == null ? "" : s)
