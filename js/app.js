@@ -15,3 +15,5 @@
 
     render();
     renderVersion();
+    // 旧库有删改或完全自定义时，在首屏渲染后提供一次性、可取消的升级确认
+    if (typeof maybePromptLibraryUpgrade === "function") maybePromptLibraryUpgrade();
