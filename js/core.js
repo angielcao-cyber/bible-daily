@@ -110,6 +110,25 @@
       if (!isFinite(n) || n < 0 || n >= max) return fallback;
       return Math.floor(n);
     }
+    // 临时默认经文（损坏/不可读）的写回保护：必须经用户独立确认，且写入成功后才解除临时状态
+    function confirmTempLibraryWrite() {
+      if (!libIsTemporary) return true;
+      var ok = false;
+      try {
+        ok = window.confirm("当前经文库数据损坏或不可读取，页面仅临时加载默认经文供阅读，原有数据未被覆盖。\n" +
+          "继续保存将用当前显示内容替换原有经文库且不可撤销。\n确定要保存当前内容作为新经文库吗？");
+      } catch (e) {}
+      if (!ok) storageNoticeOnce("tempWriteBlocked", "已取消保存：当前仅为临时默认经文，原有数据未被覆盖。");
+      return ok;
+    }
+    function noteLibraryWriteResult(ok, serialized) {
+      if (!ok || !libIsTemporary) return;
+      var cur = safeGetRaw(KEY);
+      if (cur.ok && cur.present && cur.raw === serialized) {
+        libIsTemporary = false;
+        libState = "OK";
+      }
+    }
 
     // ===== v1.3.0 经文库升级（211 → 500）=====
     // 标记键 bible_lib_v1 为独立迁移状态键，不改动六个业务存储键。

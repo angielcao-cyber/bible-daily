@@ -146,6 +146,7 @@
     }
 
     function addVerse() {
+      if (!confirmTempLibraryWrite()) return;
       var ref = document.getElementById("inRef").value.trim();
       var tag = document.getElementById("inTag").value.trim() || "默想";
       var text = document.getElementById("inText").value.trim();
@@ -153,7 +154,9 @@
       var next = [{ ref: ref, tag: tag, text: text }].concat(verses);
       var serialized;
       try { serialized = JSON.stringify(next); } catch (e) { return alert("经文保存失败，原有经文未做任何改变。"); }
-      if (!commitKey(KEY, serialized)) return;
+      var saved = commitKey(KEY, serialized);
+      noteLibraryWriteResult(saved, serialized);
+      if (!saved) return;
       verses = next;
       markLibCurrent();
       document.getElementById("inRef").value = "";
@@ -168,11 +171,15 @@
     }
 
     function delVerse(i) {
+      if (!confirmTempLibraryWrite()) return;
       if (verses.length <= 1) return alert("至少保留一条经文");
       if (i < 0 || i >= verses.length) return;
       var next = verses.slice();
       next.splice(i, 1);
-      if (!commitKey(KEY, JSON.stringify(next))) return;
+      var serialized = JSON.stringify(next);
+      var saved = commitKey(KEY, serialized);
+      noteLibraryWriteResult(saved, serialized);
+      if (!saved) return;
       verses = next;
       markLibCurrent();
       if (activeTag && !getVisible().length) activeTag = "";
@@ -183,8 +190,12 @@
     }
 
     function resetDefaults() {
+      if (!confirmTempLibraryWrite()) return;
       if (!confirm("恢复为内置的 500 条经文？当前自定义修改会被覆盖。")) return;
-      if (!commitKey(KEY, JSON.stringify(DEFAULTS))) return;
+      var serialized = JSON.stringify(DEFAULTS);
+      var saved = commitKey(KEY, serialized);
+      noteLibraryWriteResult(saved, serialized);
+      if (!saved) return;
       verses = DEFAULTS.slice();
       markLibCurrent();
       activeTag = "";
@@ -195,6 +206,12 @@
     }
 
     function exportJson() {
+      if (storageQuarantined || libIsTemporary) {
+        storageNoticeOnce("exportBlocked", storageQuarantined
+          ? "存储状态不确定，已暂停导出，避免将不完整数据保存为备份。"
+          : "当前仅为临时默认经文，原有数据未被覆盖；已阻止导出，避免误存为完整备份。");
+        return;
+      }
       var blob = new Blob([JSON.stringify(verses, null, 2)], { type: "application/json" });
       var a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
@@ -282,6 +299,7 @@
 
     function applyImport(mode) {
       if (!pendingImport) { importMsg("请先选择并校验一个 JSON 文件。", "err"); return; }
+      if (!confirmTempLibraryWrite()) { importMsg("已取消导入：当前仅为临时默认经文，原有数据未被覆盖。", "err"); return; }
       var data = pendingImport;
       var before = verses.length;
       var added = 0, dup = data.fileDup + 0;
@@ -315,6 +333,7 @@
         importMsg("保存失败：本地存储可能已满或不可用，导入未生效。原有经文和本地数据均未改变，请清理空间后重试。", "err");
         return;
       }
+      noteLibraryWriteResult(true, serialized);
       var markerOk = markLibCurrent();
       verses = nextVerses;
       activeTag = "";
@@ -528,7 +547,16 @@
       document.body.style.overflow = "";
     }
     async function genBackup() {
-      if (libIsTemporary) storageNoticeOnce("tempBackup", "当前显示的是临时默认经文，原始经文库数据损坏未被覆盖；此备份码仅反映临时阅读内容。");
+      if (storageQuarantined) {
+        document.getElementById("backupOut").value = "";
+        bkMsg("已暂停生成备份码：本地存储状态不确定，当前内容可能不是完整有效的用户数据；请先清理空间或稍后重试。", "err");
+        return;
+      }
+      if (libIsTemporary) {
+        document.getElementById("backupOut").value = "";
+        bkMsg("已阻止生成备份码：当前仅临时显示默认经文，原始经文库数据损坏或不可读取且未被覆盖；此状态不能作为完整用户数据备份。", "err");
+        return;
+      }
       try {
         var raw = new TextEncoder().encode(JSON.stringify(bkMakePayload()));
         var comp = await bkDeflate(raw);
