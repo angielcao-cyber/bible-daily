@@ -1,19 +1,27 @@
     function toggleMastered() {
-      var key = verseKey(currentVerse());
+      var v = currentVerse();
+      if (!v) return;
+      var key = verseKey(v);
       var i = mastered.indexOf(key);
-      if (i >= 0) mastered.splice(i, 1);
-      else mastered.push(key);
-      saveMastered();
+      var next = mastered.slice();
+      if (i >= 0) next.splice(i, 1);
+      else next.push(key);
+      if (!commitKey(MASTER_KEY, JSON.stringify(next))) return;
+      mastered = next;
       updateFavButton();
       if (document.getElementById("statModal").classList.contains("open")) renderStat();
     }
 
     function toggleFav() {
-      var key = verseKey(currentVerse());
+      var v = currentVerse();
+      if (!v) return;
+      var key = verseKey(v);
       var i = favs.indexOf(key);
-      if (i >= 0) favs.splice(i, 1);
-      else favs.push(key);
-      saveFavs();
+      var next = favs.slice();
+      if (i >= 0) next.splice(i, 1);
+      else next.push(key);
+      if (!commitKey(FAV_KEY, JSON.stringify(next))) return;
+      favs = next;
       updateFavButton();
       if (document.getElementById("favModal").classList.contains("open")) renderFavList();
     }
@@ -55,8 +63,9 @@
     }
 
     function setFx(name) {
+      if (name !== "slide" && name !== "flip") return;
+      if (!commitKey(FX_KEY, name)) return;
       fx = name;
-      try { localStorage.setItem(FX_KEY, fx); } catch (e) {}
       render();
     }
 
@@ -100,18 +109,26 @@
       resetReadHistory();
     }
     function setBg(i) {
+      var nextIdx = ((i % BGS.length) + BGS.length) % BGS.length;
+      var snap = snapshotKeys([BG_KEY, BG_IDX_KEY]);
+      var changes = [];
+      if (snap[BG_KEY].present) changes.push({ key: BG_KEY, value: null });
+      changes.push({ key: BG_IDX_KEY, value: String(nextIdx) });
+      var res = commitKeys(changes, snap);
+      if (!res.ok) {
+        if (!res.rolledBack) storageNoticeOnce("prefQuarantine", "背景更改未保存：本地存储状态异常，已暂停写入；其余数据未被修改。");
+        return;
+      }
       customBg = "";
-      bgIdx = i % BGS.length;
-      try {
-        localStorage.removeItem(BG_KEY);
-        localStorage.setItem(BG_IDX_KEY, String(bgIdx));
-      } catch (e) {}
+      bgIdx = nextIdx;
       render();
     }
 
     function setPhotoBg(i) {
-      customBg = PHOTO_BGS[i].data;
-      try { localStorage.setItem(BG_KEY, customBg); } catch (e) {}
+      var item = PHOTO_BGS[i];
+      if (!item) return;
+      if (!commitKey(BG_KEY, item.data)) return;
+      customBg = item.data;
       render();
     }
 
@@ -120,8 +137,9 @@
       if (!f) return;
       var r = new FileReader();
       r.onload = function () {
-        customBg = String(r.result || "");
-        try { localStorage.setItem(BG_KEY, customBg); } catch (err) { alert("图片太大，未能长期保存，但本次可用"); }
+        var data = String(r.result || "");
+        if (!commitKey(BG_KEY, data)) return;
+        customBg = data;
         render();
       };
       r.readAsDataURL(f);
@@ -132,8 +150,11 @@
       var tag = document.getElementById("inTag").value.trim() || "默想";
       var text = document.getElementById("inText").value.trim();
       if (!text) return alert("请先填写经文内容");
-      verses.unshift({ ref: ref, tag: tag, text: text });
-      localStorage.setItem(KEY, JSON.stringify(verses));
+      var next = [{ ref: ref, tag: tag, text: text }].concat(verses);
+      var serialized;
+      try { serialized = JSON.stringify(next); } catch (e) { return alert("经文保存失败，原有经文未做任何改变。"); }
+      if (!commitKey(KEY, serialized)) return;
+      verses = next;
       markLibCurrent();
       document.getElementById("inRef").value = "";
       document.getElementById("inTag").value = "";
@@ -148,8 +169,11 @@
 
     function delVerse(i) {
       if (verses.length <= 1) return alert("至少保留一条经文");
-      verses.splice(i, 1);
-      localStorage.setItem(KEY, JSON.stringify(verses));
+      if (i < 0 || i >= verses.length) return;
+      var next = verses.slice();
+      next.splice(i, 1);
+      if (!commitKey(KEY, JSON.stringify(next))) return;
+      verses = next;
       markLibCurrent();
       if (activeTag && !getVisible().length) activeTag = "";
       idx = 0;
@@ -160,8 +184,8 @@
 
     function resetDefaults() {
       if (!confirm("恢复为内置的 500 条经文？当前自定义修改会被覆盖。")) return;
+      if (!commitKey(KEY, JSON.stringify(DEFAULTS))) return;
       verses = DEFAULTS.slice();
-      localStorage.setItem(KEY, JSON.stringify(verses));
       markLibCurrent();
       activeTag = "";
       idx = 0;
@@ -282,14 +306,16 @@
         }
       }
       var serialized;
-      try {
-        serialized = JSON.stringify(nextVerses);
-        localStorage.setItem(KEY, serialized);
-      } catch (err) {
+      try { serialized = JSON.stringify(nextVerses); }
+      catch (err) {
+        importMsg("保存失败：经文数据无法序列化，导入未生效。原有经文和本地数据均未改变。", "err");
+        return;
+      }
+      if (!commitKey(KEY, serialized)) {
         importMsg("保存失败：本地存储可能已满或不可用，导入未生效。原有经文和本地数据均未改变，请清理空间后重试。", "err");
         return;
       }
-      markLibCurrent();
+      var markerOk = markLibCurrent();
       verses = nextVerses;
       activeTag = "";
       idx = 0;
@@ -300,7 +326,8 @@
       document.getElementById("importPanel").style.display = "none";
       importMsg("导入完成（" + (mode === "overwrite" ? "覆盖" : "合并") + "）：原有 " + before +
         " 条 · 文件 " + data.total + " 条 · 新增 " + added + " 条 · 重复 " + dup +
-        " 条 · 无效 " + data.invalid + " 条 · 现有总计 " + verses.length + " 条。", "ok");
+        " 条 · 无效 " + data.invalid + " 条 · 现有总计 " + verses.length + " 条。" +
+        (markerOk ? "" : "（版本标记未写入，下次打开时会重试）"), "ok");
     }
 
     function cancelImport() {
