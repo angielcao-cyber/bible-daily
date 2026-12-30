@@ -528,6 +528,7 @@
       document.body.style.overflow = "";
     }
     async function genBackup() {
+      if (libIsTemporary) storageNoticeOnce("tempBackup", "当前显示的是临时默认经文，原始经文库数据损坏未被覆盖；此备份码仅反映临时阅读内容。");
       try {
         var raw = new TextEncoder().encode(JSON.stringify(bkMakePayload()));
         var comp = await bkDeflate(raw);
@@ -557,6 +558,17 @@
         navigator.clipboard.writeText(text).then(ok, fallback);
       } else fallback();
     }
+    function bkInvalid(msg) {
+      var e = new Error(msg);
+      e.validationError = true;
+      return e;
+    }
+    function bkIsInt(n, min, max) {
+      return typeof n === "number" && isFinite(n) && Math.floor(n) === n && n >= min && n <= max;
+    }
+    function bkStrArray(v) {
+      return Array.isArray(v) && v.every(function (x) { return typeof x === "string"; });
+    }
     async function restoreBackup() {
       var code = (document.getElementById("backupIn").value || "").trim().replace(/\s+/g, "");
       if (!code) { bkMsg("请先粘贴备份码", "err"); return; }
@@ -566,35 +578,42 @@
         var bytes = bkFromB64url(m[2]);
         if (m[1] === "DB1") bytes = await bkInflate(bytes);
         var obj = JSON.parse(new TextDecoder().decode(bytes));
-        if (!obj || obj.v !== 1) throw new Error("备份码内容无法识别");
-        var nf = 0, nm = 0, na = 0;
-        (Array.isArray(obj.f) ? obj.f : []).forEach(function (k) {
-          if (favs.indexOf(k) < 0) { favs.push(k); nf++; }
-        });
-        (Array.isArray(obj.m) ? obj.m : []).forEach(function (k) {
-          if (mastered.indexOf(k) < 0) { mastered.push(k); nm++; }
-        });
-        saveFavs(); saveMastered();
-        if (obj.x === "slide" || obj.x === "flip") {
-          fx = obj.x;
-          try { localStorage.setItem(FX_KEY, fx); } catch (e) {}
+        if (!obj || obj.v !== 1) throw bkInvalid("备份码内容无法识别");
+
+        // 1) 完整结构校验（允许旧版合法可选字段缺省，但出现的字段必须类型与范围合法）
+        if (obj.f !== undefined && !bkStrArray(obj.f)) throw bkInvalid("收藏字段格式不合法");
+        if (obj.m !== undefined && !bkStrArray(obj.m)) throw bkInvalid("已掌握字段格式不合法");
+        if (obj.r !== undefined && !bkStrArray(obj.r)) throw bkInvalid("删除经文字段格式不合法");
+        if (obj.a !== undefined && !Array.isArray(obj.a)) throw bkInvalid("自定义经文字段格式不合法");
+        var addList = [];
+        for (var ai = 0; ai < (obj.a || []).length; ai++) {
+          var norm = validateVerseItem(obj.a[ai]);
+          if (!norm) throw bkInvalid("自定义经文字段包含无效经文");
+          addList.push(norm);
         }
-        if (typeof obj.p === "number") {
-          if (obj.p >= 0 && obj.p < PHOTO_BGS.length) {
-            customBg = PHOTO_BGS[obj.p].data;
-            try { localStorage.setItem(BG_KEY, customBg); } catch (e) {}
-          } else if (obj.p === -2) {
-            customBg = "";
-            bgIdx = Number(obj.b || 0) % BGS.length;
-            try { localStorage.removeItem(BG_KEY); localStorage.setItem(BG_IDX_KEY, String(bgIdx)); } catch (e) {}
-          }
+        if (obj.x !== undefined && obj.x !== "slide" && obj.x !== "flip") throw bkInvalid("动效字段格式不合法");
+        if (obj.b !== undefined && !bkIsInt(obj.b, 0, BGS.length - 1)) throw bkInvalid("背景索引字段格式不合法");
+        if (obj.p !== undefined && !(obj.p === -2 || bkIsInt(obj.p, 0, PHOTO_BGS.length - 1))) {
+          throw bkInvalid("背景偏好字段格式不合法");
         }
-        (Array.isArray(obj.a) ? obj.a : []).forEach(function (v) {
-          if (!verses.some(function (x) { return verseKey(x) === verseKey(v); })) { verses.push(v); na++; }
-        });
-        var removedKeys = Array.isArray(obj.r) ? obj.r : [];
+
+        // 2) 仅在内存中构建完整候选恢复状态（此步之前不触碰任何持久化键）
+        var backupFavs = obj.f || [], backupMastered = obj.m || [], removedKeys = obj.r || [];
+        var nextVerses = verses.slice(), nextKeys = {};
+        for (var i = 0; i < nextVerses.length; i++) nextKeys[verseKey(nextVerses[i])] = 1;
+        var na = 0, nr = 0;
+        for (i = 0; i < addList.length; i++) {
+          var ak = verseKey(addList[i]);
+          if (!nextKeys[ak]) { nextVerses.push(addList[i]); nextKeys[ak] = 1; na++; }
+        }
         if (removedKeys.length) {
-          verses = verses.filter(function (v) { return removedKeys.indexOf(verseKey(v)) < 0; });
+          var rmSet = {};
+          for (i = 0; i < removedKeys.length; i++) rmSet[removedKeys[i]] = 1;
+          var beforeLen = nextVerses.length;
+          nextVerses = nextVerses.filter(function (v) { return !rmSet[verseKey(v)]; });
+          nextKeys = {};
+          for (i = 0; i < nextVerses.length; i++) nextKeys[verseKey(nextVerses[i])] = 1;
+          nr = beforeLen - nextVerses.length;
         }
         // 旧备份兼容兜底：旧版默认库包含腓立比书 4:6 / 诗篇 107:1，新版默认库已移除。
         // 仅当备份的收藏/已掌握引用了该条、且用户未主动删除（不在 r 列表）时补入，保证记录可访问。
@@ -603,22 +622,90 @@
           for (var di = 0; di < LEGACY_DUP_VERSES.length; di++) {
             var dv = LEGACY_DUP_VERSES[di], dk = verseKey(dv);
             if (removedKeys.indexOf(dk) >= 0) continue;
-            if (favs.indexOf(dk) < 0 && mastered.indexOf(dk) < 0) continue;
-            if (!verses.some(function (x) { return verseKey(x) === dk; })) { verses.push(dv); nd++; }
+            if (backupFavs.indexOf(dk) < 0 && backupMastered.indexOf(dk) < 0) continue;
+            if (!nextKeys[dk]) { nextVerses.push(dv); nextKeys[dk] = 1; nd++; }
           }
         }
-        if (na || removedKeys.length || nd) {
-          try { localStorage.setItem(KEY, JSON.stringify(verses)); }
-          catch (e) { var se = new Error("经文库保存失败（本地存储可能已满或不可用），原有经文未做任何改变"); se.libSave = true; throw se; }
-          markLibCurrent();
-        } else {
-          markLibCurrent();
+        if (!nextVerses.length) throw bkInvalid("恢复后经文库将为空，已取消恢复；当前数据未做任何改变");
+        if (!validateLibraryItems(nextVerses)) throw bkInvalid("恢复后的经文库结构不合法");
+
+        var nextFavs = favs.slice(), nf = 0;
+        for (i = 0; i < backupFavs.length; i++) {
+          if (nextFavs.indexOf(backupFavs[i]) < 0) { nextFavs.push(backupFavs[i]); nf++; }
         }
+        var nextMastered = mastered.slice(), nm = 0;
+        for (i = 0; i < backupMastered.length; i++) {
+          if (nextMastered.indexOf(backupMastered[i]) < 0) { nextMastered.push(backupMastered[i]); nm++; }
+        }
+        var orphanCount = 0, seenRec = {};
+        function countOrphans(arr) {
+          for (var j = 0; j < arr.length; j++) {
+            if (seenRec[arr[j]]) continue;
+            seenRec[arr[j]] = 1;
+            if (!nextKeys[arr[j]]) orphanCount++;
+          }
+        }
+        countOrphans(nextFavs); countOrphans(nextMastered);
+
+        var nextFx = obj.x || fx;
+        var nextCustomBg = customBg, nextBgIdx = bgIdx;
+        if (obj.p === -2) {
+          nextCustomBg = "";
+          nextBgIdx = obj.b !== undefined ? obj.b : bgIdx;
+        } else if (bkIsInt(obj.p, 0, PHOTO_BGS.length - 1)) {
+          nextCustomBg = PHOTO_BGS[obj.p].data;
+        }
+
+        // 3) 保存恢复前快照（严格区分键不存在、空字符串与实际值），按确定性顺序持久化
+        var keys = [KEY, FAV_KEY, MASTER_KEY, FX_KEY, BG_IDX_KEY, BG_KEY];
+        var snap = snapshotKeys(keys);
+        var changes = [];
+        var nextLibRaw = JSON.stringify(nextVerses);
+        if (!snap[KEY].present || snap[KEY].raw !== nextLibRaw) changes.push({ key: KEY, value: nextLibRaw });
+        var nextFavRaw = JSON.stringify(nextFavs);
+        if (!snap[FAV_KEY].present || snap[FAV_KEY].raw !== nextFavRaw) changes.push({ key: FAV_KEY, value: nextFavRaw });
+        var nextMasterRaw = JSON.stringify(nextMastered);
+        if (!snap[MASTER_KEY].present || snap[MASTER_KEY].raw !== nextMasterRaw) changes.push({ key: MASTER_KEY, value: nextMasterRaw });
+        if (obj.x && (!snap[FX_KEY].present || snap[FX_KEY].raw !== nextFx)) changes.push({ key: FX_KEY, value: nextFx });
+        if (obj.p === -2) {
+          // 先写新索引、后移除旧背景键，避免删旧键后写入失败导致偏好丢失；失败由 commitKeys 逆序回滚并读回核验
+          if (!snap[BG_IDX_KEY].present || snap[BG_IDX_KEY].raw !== String(nextBgIdx)) {
+            changes.push({ key: BG_IDX_KEY, value: String(nextBgIdx) });
+          }
+          if (snap[BG_KEY].present) changes.push({ key: BG_KEY, value: null });
+        } else if (bkIsInt(obj.p, 0, PHOTO_BGS.length - 1)) {
+          if (!snap[BG_KEY].present || snap[BG_KEY].raw !== nextCustomBg) changes.push({ key: BG_KEY, value: nextCustomBg });
+        }
+        var res = commitKeys(changes, snap);
+        if (!res.ok) {
+          if (res.rolledBack) {
+            bkMsg("恢复失败：本地存储写入未完成，已还原到恢复前状态（已逐键核验）。", "err");
+          } else {
+            var affected = res.applied.concat(res.failed ? [res.failed] : []).join("、");
+            bkMsg("恢复失败且回滚未完成：存储状态不确定，可能受影响的键为 " + affected +
+              "；已暂停进一步写入以保护剩余数据。请先导出当前可用经文或稍后重试。", "err");
+          }
+          return;
+        }
+
+        // 4) 全部持久化成功后才提交内存与界面
+        verses = nextVerses;
+        favs = nextFavs;
+        mastered = nextMastered;
+        fx = nextFx;
+        customBg = nextCustomBg;
+        bgIdx = nextBgIdx;
+        libIsTemporary = false;
+        libState = "OK";
+        markLibCurrent();
         render();
         resetReadHistory();
-        bkMsg("恢复成功：新增收藏 " + nf + " 条、已掌握 " + nm + " 条" + (na ? "、自定义经文 " + na + " 条" : "") + (nd ? "、旧版经文 " + nd + " 条" : "") + "。", "ok");
+        bkMsg("恢复成功：新增收藏 " + nf + " 条、已掌握 " + nm + " 条" +
+          (na ? "、自定义经文 " + na + " 条" : "") + (nd ? "、旧版经文 " + nd + " 条" : "") +
+          (nr ? "、移除经文 " + nr + " 条" : "") +
+          (orphanCount ? "（其中 " + orphanCount + " 条记录暂无对应经文，已保留）" : "") + "。", "ok");
       } catch (e) {
-        if (e && e.libSave) bkMsg("恢复失败：" + e.message + "。", "err");
+        if (e && e.validationError) bkMsg("恢复失败：" + e.message + "。", "err");
         else bkMsg("恢复失败：" + e.message + "（请确认备份码完整、无遗漏字符）", "err");
       }
     }
