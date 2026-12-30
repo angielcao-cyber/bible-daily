@@ -333,7 +333,8 @@
 
     function drawShareImage() {
       var v = currentVerse();
-      var b = BGS[bgIdx % BGS.length];
+      if (!v) { storageNoticeOnce("emptyShare", "经文库为空，暂不能生成分享图。"); return; }
+      var b = BGS[bgIdx % BGS.length] || BGS[0];
       var c = document.createElement("canvas");
       c.width = 1080;
       c.height = 1440;

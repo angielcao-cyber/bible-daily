@@ -41,10 +41,10 @@
       document.getElementById("dateText").textContent = d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
       var list = getVisible();
       if (!list.length) { activeTag = ""; list = verses; }
-      var pos = idx % list.length;
-      var v = list[pos];
-      document.getElementById("refText").textContent = v.ref || "";
-      document.getElementById("verseText").textContent = v.text || "";
+      var v = list.length ? list[idx % list.length] : null;
+      document.getElementById("refText").textContent = v ? (v.ref || "") : "经文库为空";
+      document.getElementById("verseText").textContent = v ? (v.text || "") :
+        "当前没有可显示的经文。可在「管理」页添加经文，或点击「恢复内置500条」（需确认）恢复默认经文库。";
 
       var card = document.getElementById("card");
       if (customBg) {
@@ -52,7 +52,7 @@
         if (isFlatShade(customBg)) card.classList.remove("has-photo");
         else card.classList.add("has-photo");
       } else {
-        var b = BGS[bgIdx % BGS.length];
+        var b = BGS[bgIdx % BGS.length] || BGS[0];
         card.style.backgroundImage = "linear-gradient(155deg, " + b.c1 + ", " + b.c2 + ")";
         card.classList.remove("has-photo");
       }
@@ -63,15 +63,20 @@
     }
 
     function updateFavButton() {
-      var on = isFav(currentVerse());
+      var v = currentVerse();
+      var on = isFav(v);
       var btn = document.getElementById("favBtn");
+      btn.disabled = !v;
+      btn.style.opacity = v ? "" : "0.45";
       btn.textContent = on ? "★" : "☆";
       btn.classList.toggle("on", on);
       btn.setAttribute("aria-pressed", on ? "true" : "false");
       document.getElementById("favListBtn").textContent = "收藏 (" + verses.filter(isFav).length + ")";
 
-      var m = isMastered(currentVerse());
+      var m = isMastered(v);
       var mBtn = document.getElementById("markBtn");
+      mBtn.disabled = !v;
+      mBtn.style.opacity = v ? "" : "0.45";
       mBtn.textContent = "✓";
       mBtn.classList.toggle("on", m);
       mBtn.setAttribute("aria-pressed", m ? "true" : "false");
